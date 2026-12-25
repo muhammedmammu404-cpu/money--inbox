@@ -15,6 +15,8 @@ public final class Entry {
     public String bank = "";
     public String account = "";
     public String ref = "";
+    /** What the message says is left in the account, in thousandths, or -1. */
+    public long balance = -1;
     /** Start of the due day in local time, or 0 when the message gives none. */
     public long dueDate;
     public boolean overdue;

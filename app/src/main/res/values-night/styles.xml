@@ -1,10 +1,12 @@
 <resources>
-    <color name="page">#0e0e0e</color>
+    <color name="page">#0c111b</color>
+    <color name="brand">#0f3da3</color>
+    <color name="nav">#161d2b</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/page</item>
-        <item name="android:colorAccent">#e4002b</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:windowBackground">@color/brand</item>
+        <item name="android:colorAccent">@color/brand</item>
+        <item name="android:statusBarColor">@color/brand</item>
+        <item name="android:navigationBarColor">@color/nav</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">false</item>
     </style>

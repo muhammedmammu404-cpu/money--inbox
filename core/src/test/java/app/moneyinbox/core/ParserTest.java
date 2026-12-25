@@ -87,6 +87,16 @@ public class ParserTest {
         check("KWD 12.750 spent on card *1234 at SULTAN CENTER on 14/12/2026", Type.EXPENSE, "KWD", 12.75, "Sultan Center");
     }
 
+    @Test public void balances() {
+        assertEquals(12540000, parse("", "Avl Bal Rs.12,540. Rs.99 debited from a/c **1234 to VPA netflix@icici").balance);
+        assertEquals(31204000, parse("", "INR 8,450.00 debited from HDFC Bank XX1234. Avl bal:INR 31,204.00").balance);
+        assertEquals(2861300, parse("", "PoS Purchase\nFrom:4471\nAmount:SR 24\nAt:CAFE\nBalance:SR 2,861.30").balance);
+        assertEquals(1500500, parse("", "شراء\nمبلغ: 57 ريال\nلدى: AL BAIK\nالرصيد: 1500.50 ريال").balance);
+        assertEquals(-1, parse("", "Rs 99 spent on HDFC Bank Card x1234 at AMAZON. Avl limit: Rs 98,000").balance);
+        assertEquals(-1, parse("", "Rs.500 debited from A/c XX1234 to VPA a@b on 14-12-26").balance);
+        assertEquals(-1, parse("", "Your SBI Card XX3321: Total due Rs.4,310, due on 25-12-2026. Maintain balance").balance);
+    }
+
     @Test public void ignoresNoise() {
         skip("123456 is your OTP for txn of Rs.500 at AMAZON on card XX1234. Do not share with anyone.");
         skip("رمز التحقق 4455 لعملية شراء بمبلغ 150 ريال");

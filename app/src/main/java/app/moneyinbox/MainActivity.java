@@ -3,16 +3,19 @@ package app.moneyinbox;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -25,11 +28,15 @@ import org.json.JSONObject;
 
 /** A window onto the pages in assets/. The pages talk to the phone through {@link Bridge}. */
 public final class MainActivity extends Activity {
-    private static final int ASK_SMS = 1, ASK_NOTIFY = 2;
+    private static final int ASK_SMS = 1, ASK_NOTIFY = 2, UNLOCK = 3, TURN_ON_LOCK = 4;
+    /** Long enough to answer a call or look at a message without unlocking again. */
+    private static final long GRACE = 30_000;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private WebView web;
     private Store store;
-    private boolean ready;
+    private boolean ready, unlocked, asking;
+    private long leftAt;
+    private int bottomInset;
     private Integer sharedCount;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"}) // The pages are the app's own, and nothing else can load.
@@ -43,17 +50,24 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
             @Override public void onPageFinished(WebView v, String url) {
                 ready = true;
+                sendInset();
                 if (sharedCount != null) js("Page.added(" + sharedCount + ")");
                 sharedCount = null;
             }
         });
         web.addJavascriptInterface(new Bridge(), "Android");
         View root = getWindow().getDecorView().findViewById(android.R.id.content);
+        root.setBackgroundColor(getColor(R.color.brand));
         setContentView(web);
+        secure();
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
+                boolean typing = insets.isVisible(WindowInsets.Type.ime());
+                // The page draws behind the navigation bar, so that its own bar reaches the edge.
+                v.setPadding(i.left, i.top, i.right, typing ? i.bottom : 0);
+                bottomInset = typing ? 0 : i.bottom;
+                sendInset();
                 return WindowInsets.CONSUMED;
             });
         }
@@ -66,6 +80,65 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); takeShared(intent); }
     @SuppressLint("GestureBackNavigation") // Only Android 12 and older come here.
     @Override public void onBackPressed() { back(); }
+    @Override protected void onStart() {
+        super.onStart();
+        if (!store.lock()) { unlocked = true; return; }
+        if (unlocked && SystemClock.elapsedRealtime() - leftAt < GRACE) return;
+        unlocked = false;
+        web.setVisibility(View.INVISIBLE);
+        if (!asking) ask(UNLOCK);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (unlocked) leftAt = SystemClock.elapsedRealtime();
+    }
+
+    /** Shows the phone's own fingerprint, face or PIN screen. */
+    @SuppressWarnings("deprecation") // The replacement needs Android 11, and this works on every version the app supports.
+    private void ask(int why) {
+        Intent screen = getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent(getString(R.string.app_name), "Confirm that it's you");
+        if (screen != null) {
+            asking = true;
+            startActivityForResult(screen, why);
+        } else if (why == TURN_ON_LOCK) {
+            js("Page.noScreenLock()");
+        } else {
+            // The person removed their phone's screen lock, so there is nothing left to ask for.
+            store.setLock(false);
+            secure();
+            show();
+        }
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != UNLOCK && code != TURN_ON_LOCK) return;
+        asking = false;
+        if (result == RESULT_OK) {
+            if (code == TURN_ON_LOCK) { store.setLock(true); secure(); }
+            show();
+            js("Page.changed()");
+        } else if (code == UNLOCK) {
+            finish();
+        }
+    }
+
+    private void show() {
+        unlocked = true;
+        web.setVisibility(View.VISIBLE);
+    }
+
+    /** While the lock is on, amounts stay out of screenshots and the recent apps list. */
+    private void secure() {
+        if (store.lock()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
+    private void sendInset() {
+        js("document.documentElement.style.setProperty('--sb','" + Math.round(bottomInset / getResources().getDisplayMetrics().density) + "px')");
+    }
+
     @Override protected void onRestart() { super.onRestart(); js("Page.changed()"); }
     @Override protected void onDestroy() { work.shutdown(); web.destroy(); super.onDestroy(); }
 
@@ -97,7 +170,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String state() throws JSONException {
             return new JSONObject().put("name", getString(R.string.app_name)).put("version", BuildConfig.VERSION_NAME)
                     .put("now", System.currentTimeMillis()).put("canRead", BuildConfig.READS_SMS).put("granted", store.canReadSms())
-                    .put("sample", store.sample()).put("added", !store.added().isEmpty())
+                    .put("hidden", store.hidden()).put("lock", store.lock()).put("sample", store.sample()).put("added", !store.added().isEmpty())
                     .put("reminders", store.reminders() && Reminders.allowed(MainActivity.this)).toString();
         }
 
@@ -110,6 +183,17 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void askRead() { runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.READ_SMS}, ASK_SMS)); }
         @JavascriptInterface public void appSettings() { runOnUiThread(() -> openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)); }
         @JavascriptInterface public void setSample(boolean on) { store.setSample(on); }
+        @JavascriptInterface public void setHidden(boolean on) { store.setHidden(on); }
+
+        @JavascriptInterface public void setLock(boolean on) {
+            runOnUiThread(() -> {
+                if (on) { ask(TURN_ON_LOCK); return; }
+                store.setLock(false);
+                secure();
+                js("Page.changed()");
+            });
+        }
+
         @JavascriptInterface public void correct(String key, String value) { store.correct(key, value); }
         @JavascriptInterface public int addText(String text) { return store.add(text); }
         @JavascriptInterface public void wipe() { store.wipe(); }

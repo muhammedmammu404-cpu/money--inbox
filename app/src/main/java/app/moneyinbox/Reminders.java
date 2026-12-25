@@ -79,7 +79,7 @@ public final class Reminders extends BroadcastReceiver {
                 : (u.status.equals("expected") ? "is expected on " : "is due on ") + DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(u.due));
         NumberFormat number = NumberFormat.getNumberInstance(u.currency.equals("INR") ? new Locale("en", "IN") : Locale.US);
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        manager.notify((what + u.amount).hashCode(), b.setSmallIcon(R.drawable.ic_notify).setColor(0xffe4002b)
+        manager.notify((what + u.amount).hashCode(), b.setSmallIcon(R.drawable.ic_notify).setColor(0xff0b46c9)
                 .setContentTitle(what + " " + when).setContentText(u.currency + " " + number.format(u.amount / 1000.0) + ". Keep enough in your account.")
                 .setContentIntent(open).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
     }

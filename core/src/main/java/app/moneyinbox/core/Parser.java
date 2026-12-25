@@ -42,6 +42,7 @@ public final class Parser {
     private static final String CUR = "₹|rs\\.?|inr|sar|sr|\\u20c1|ر\\.?\\s?س\\.?|ريال|aed|dhs?\\.?|د\\.إ|qar|kwd|bhd|omr|usd|us\\$|\\$|eur|€|gbp|£";
     private static final String NUM = "(\\d[\\d,]*(?:\\.\\d{1,3})?)";
     private static final Pattern MONEY = p("(?<![\\p{L}\\d])(" + CUR + ")\\s*:?\\s*" + NUM + "|(?<![\\d.,*x])" + NUM + "\\s?(" + CUR + ")(?!\\p{L})");
+    private static final Pattern BALANCE = p("(?<!minimum |min )(?:\\bbal(?:ance)?\\b|الرصيد|رصيد(?:ك)?)(?! transfer| due)[^\\d\\n₹$]{0,24}?(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + ")?(?![\\d/-]))");
     private static final Pattern BARE = p("(?:debited|credited|deducted)\\s+(?:by|with|for)\\s+" + NUM + "(?![\\d/-])");
     private static final Pattern NOT_AMOUNT = p("(?:\\bbal(?:ance)?|limit|\\blmt|\\bfees?|\\bvat|\\bmin(?:imum)?|charges|رصيد|رسوم|ضريبة|الحد|المتبقي|remaining|outstanding|\\bo/s)[^\\d\\n]{0,24}$");
     private static final Pattern LABEL = p("(?:\\bamount|\\bamt|مبلغ|بمبلغ|القيمة|total due|total amt due|total amount due)\\s*(?:of|is)?\\s*:?\\s*$");
@@ -76,6 +77,7 @@ public final class Parser {
         e.body = msg.body.trim();
         if (!amount(text, e)) return null;
         e.account = account(text);
+        e.balance = balance(text, e.currency);
         if (has(PROMO, text) && e.account.isEmpty()) return null;
         Matcher ref = REF.matcher(text);
         if (ref.find()) e.ref = ref.group(1);
@@ -140,6 +142,21 @@ public final class Parser {
         String kind = m.find() ? Names.tidy(m.group(1)) + " loan" : "";
         if (!kind.isEmpty()) return bank.isEmpty() ? kind : bank + " " + kind.toLowerCase(Locale.ROOT);
         return bank.isEmpty() ? "Loan" : bank + " loan";
+    }
+
+    /** The account balance, when the message gives one in the payment's own currency. A card's credit limit isn't one. */
+    private static long balance(String text, String currency) {
+        Matcher m = BALANCE.matcher(text);
+        while (m.find()) {
+            String num = m.group(2) != null ? m.group(2) : m.group(3), cur = m.group(1) != null ? m.group(1) : m.group(4);
+            if (cur != null && !Names.currency(cur).equals(currency)) continue;
+            try {
+                return new BigDecimal(num.replace(",", "")).movePointRight(3).longValueExact();
+            } catch (ArithmeticException | NumberFormatException unreadable) {
+                return -1;
+            }
+        }
+        return -1;
     }
 
     private static boolean amount(String text, Entry e) {

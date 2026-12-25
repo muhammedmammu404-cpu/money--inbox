@@ -49,6 +49,13 @@ public class LedgerTest {
         assertEquals(Dates.day(2027, 1, 18), paid.upcoming.get(0).due);
     }
 
+    @Test public void newestBalanceOfEachAccountIsShown() {
+        Ledger l = build(at(12, 1, "HDFCBK", "Rs.10 debited from A/c XX1234 to VPA a@b. Avl bal Rs.900"), at(12, 9, "HDFCBK", "Rs.20 debited from A/c XX1234 to VPA c@d. Avl bal Rs.880"),
+                at(12, 3, "RajhiBank", "PoS Purchase\nFrom:4471\nAmount:SR 24\nAt:CAFE\nBalance:SR 50"));
+        assertEquals(2, l.accounts.size());
+        assertEquals(880000, l.accounts.get(0).balance);
+    }
+
     @Test public void finishedLoanDropsOff() {
         assertTrue(build(at(9, 5, "HDFCBK", "INR 8,450.00 debited from XX1234. ACH D- BAJAJ FINANCE LTD")).upcoming.isEmpty());
     }

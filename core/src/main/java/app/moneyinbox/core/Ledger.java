@@ -15,6 +15,13 @@ public final class Ledger {
 
     public final List<Entry> entries = new ArrayList<>();
     public final List<Upcoming> upcoming = new ArrayList<>();
+    public final List<Account> accounts = new ArrayList<>();
+
+    /** An account whose balance a message told us, with the newest one. */
+    public static final class Account {
+        public String bank, number, currency;
+        public long balance, asOf;
+    }
 
     public static final class Upcoming {
         public String name, currency, account;
@@ -32,6 +39,7 @@ public final class Ledger {
             if (e != null) all.add(e);
         }
         Collections.sort(all, (a, b) -> Long.compare(a.time, b.time));
+        l.findAccounts(all);
         l.addWithoutRepeats(all);
         for (Entry e : l.entries) correct(e, corrections);
         l.findUpcoming(now);
@@ -51,6 +59,23 @@ public final class Ledger {
 
     /** In and out are kept apart, so that "Ahmed is family" on money sent doesn't change money received. */
     public static String partyKey(Entry e) { return (e.isMoneyIn() ? "in:" : "out:") + e.party.toLowerCase(Locale.ROOT); }
+
+    private void findAccounts(List<Entry> all) {
+        for (int i = all.size() - 1; i >= 0; i--) {
+            Entry e = all.get(i);
+            if (e.balance < 0 || e.account.isEmpty()) continue;
+            boolean known = false;
+            for (Account a : accounts) known |= a.bank.equals(e.bank) && a.number.equals(e.account) && a.currency.equals(e.currency);
+            if (known) continue;
+            Account a = new Account();
+            a.bank = e.bank;
+            a.number = e.account;
+            a.currency = e.currency;
+            a.balance = e.balance;
+            a.asOf = e.time;
+            accounts.add(a);
+        }
+    }
 
     private void addWithoutRepeats(List<Entry> all) {
         for (Entry e : all) {
@@ -149,6 +174,12 @@ public final class Ledger {
             b.append("{\"name\":").append(q(u.name)).append(",\"cur\":").append(q(u.currency)).append(",\"amt\":").append(u.amount)
              .append(",\"acct\":").append(q(u.account)).append(",\"due\":").append(u.due).append(",\"last\":").append(u.lastPaid)
              .append(",\"emi\":").append(u.emi).append(",\"status\":").append(q(u.status)).append('}');
+        }
+        b.append("],\"accounts\":[");
+        for (Account a : accounts) {
+            if (b.charAt(b.length() - 1) == '}') b.append(',');
+            b.append("{\"bank\":").append(q(a.bank)).append(",\"acct\":").append(q(a.number)).append(",\"cur\":").append(q(a.currency))
+             .append(",\"bal\":").append(a.balance).append(",\"time\":").append(a.asOf).append('}');
         }
         return b.append("]}").toString();
     }

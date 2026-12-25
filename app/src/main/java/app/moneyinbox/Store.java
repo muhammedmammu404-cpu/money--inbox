@@ -35,6 +35,10 @@ final class Store {
 
     boolean sample() { return settings.getBoolean("sample", false); }
     void setSample(boolean on) { settings.edit().putBoolean("sample", on).apply(); }
+    boolean hidden() { return settings.getBoolean("hidden", false); }
+    void setHidden(boolean on) { settings.edit().putBoolean("hidden", on).apply(); }
+    boolean lock() { return settings.getBoolean("lock", false); }
+    void setLock(boolean on) { settings.edit().putBoolean("lock", on).apply(); }
     boolean reminders() { return settings.getBoolean("reminders", false); }
     void setReminders(boolean on) { settings.edit().putBoolean("reminders", on).apply(); }
     boolean firstTime(String notice) {

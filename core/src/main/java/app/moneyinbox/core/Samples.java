@@ -14,7 +14,7 @@ public final class Samples {
 
     /** Months back, day of month, sender, text. {d} is the message's own date; {n} is five days later. */
     private static final Object[][] MONTHLY = {
-        {1, "SNB-AlAhli", "Salary deposit\nAmount: SAR 6500.00\nTo: *4471\nFrom: GULF TRADING CO\n{d}"},
+        {1, "SNB-AlAhli", "Salary deposit\nAmount: SAR 6500.00\nTo: *4471\nFrom: GULF TRADING CO\nBalance: SAR 7,215.40\n{d}"},
         {1, "AlRajhiBank", "Local Transfer\nAmount: SR 900.00\nTo: ABDULLAH RENT\nFrom: 4471\n{d}"},
         {2, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR 214.35\nAt:LULU HYPERMARKET\n{d}"},
         {3, "SNB-AlAhli", "شراء عبر نقاط البيع\nبطاقة: *1122\nمبلغ: SAR 57.50\nلدى: AL BAIK\nفي: {d}"},
@@ -33,10 +33,10 @@ public final class Samples {
         {18, "AlRajhiBank", "Online Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR 149.00\nAt:AMAZON SA\n{d}"},
         {19, "SNB-AlAhli", "سحب نقدي\nبطاقة: *1122\nمبلغ: SAR 300.00\nصراف: الدمام\nفي: {d}"},
         {20, "VM-SBICRD-S", "Your SBI Card XX3321 statement is ready. Total due Rs.4,310.00, minimum due Rs.215.00, due on {n}."},
-        {21, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR 24.00\nAt:COFFEE HOUSE\n{d}"},
-        {23, "VM-HDFCBK-S", "Payment of Rs.4310.00 towards your SBI credit card debited from A/c XX8890 on {d}. Ref 64{m}3310{m}44"},
+        {21, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR 24.00\nAt:COFFEE HOUSE\n{d}\nBalance:SR 2,909.05"},
+        {23, "VM-HDFCBK-S", "Payment of Rs.4310.00 towards your SBI credit card debited from A/c XX8890 on {d}. Ref 64{m}3310{m}44. Avl bal Rs.26,254.00"},
         {23, "AlRajhiBank", "Refund\nAmount: SR 49.00\nFrom: AMAZON SA\nTo: 4471\n{d}"},
-        {24, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR 96.75\nAt:NAHDI PHARMACY\n{d}"},
+        {24, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR 96.75\nAt:NAHDI PHARMACY\n{d}\nBalance:SR 2,861.30"},
     };
 
     public static List<Message> messages(long now) {

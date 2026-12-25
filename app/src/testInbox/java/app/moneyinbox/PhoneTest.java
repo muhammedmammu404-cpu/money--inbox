@@ -110,6 +110,26 @@ public class PhoneTest {
         assertTrue(store.ledger().entries.isEmpty());
     }
 
+    @Test public void lockHidesThePageUntilThePersonConfirms() {
+        android.app.KeyguardManager phone = app.getSystemService(android.app.KeyguardManager.class);
+        Shadows.shadowOf(phone).setIsDeviceSecure(true);
+        new Store(app).setLock(true);
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity a = c.get();
+        android.view.View page = ((android.view.ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0);
+        assertEquals(android.view.View.INVISIBLE, page.getVisibility());
+        assertTrue((a.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0);
+        org.robolectric.shadows.ShadowActivity.IntentForResult asked = Shadows.shadowOf(a).getNextStartedActivityForResult();
+        a.onActivityResult(asked.requestCode, android.app.Activity.RESULT_OK, null);
+        assertEquals(android.view.View.VISIBLE, page.getVisibility());
+        c.pause().stop();
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(31));
+        c.restart().start();
+        assertEquals(android.view.View.INVISIBLE, page.getVisibility());
+        a.onActivityResult(asked.requestCode, android.app.Activity.RESULT_CANCELED, null);
+        assertTrue(a.isFinishing());
+    }
+
     @Test public void correctionsAndSampleData() {
         allow(Manifest.permission.READ_SMS);
         Store store = new Store(app);
