@@ -16,7 +16,7 @@ There are two versions, built from the same code:
 
 ## Build
 
-    gradle :core:test :app:assembleRelease
+    gradle :core:test :app:testInboxDebugUnitTest :app:assembleRelease
 
 Release files are signed when `SIGNING_STORE` and `SIGNING_PASSWORD` are set. The signing key is not in this repository. Updates must be signed with the same key, so don't lose it.
 

@@ -30,7 +30,12 @@ android {
             }
         }
     }
+    testOptions { unitTests.includeAndroidResources = true }
     buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
 }
 
-dependencies { implementation project(':core') }
+dependencies {
+    implementation project(':core')
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
