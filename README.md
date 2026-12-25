@@ -7,6 +7,13 @@ There are two versions, built from the same code:
 - **Money Inbox** reads the SMS inbox. Google Play Protect can block it when it is installed from a link or a chat, so testers should get it through Google Play.
 - **Money Inbox Lite** has no SMS permission. People paste a bank message into it, or share one from their messages app.
 
+## Install
+
+Open this page on an Android phone (Android 7 or newer) and download one:
+
+- [MoneyInbox.apk](https://github.com/muhammedmammu404-cpu/money--inbox/raw/main/MoneyInbox.apk)
+- [MoneyInboxLite.apk](https://github.com/muhammedmammu404-cpu/money--inbox/raw/main/MoneyInboxLite.apk)
+
 ## Where things are
 
 - `core/`: reads messages and works out what is due (`Parser.java`, `Ledger.java`), with tests

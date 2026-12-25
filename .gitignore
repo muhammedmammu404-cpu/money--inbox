@@ -2,4 +2,4 @@ build/
 .gradle/
 local.properties
 *.jks
-*.apk
+app/**/*.apk
