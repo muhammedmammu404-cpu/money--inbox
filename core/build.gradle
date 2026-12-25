@@ -1,0 +1,10 @@
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+dependencies { testImplementation 'junit:junit:4.13.2' }
+test { testLogging { events 'failed'; exceptionFormat 'full' } }
+tasks.register('previewData', JavaExec) {
+    description = 'Prints the sample ledger as JSON, for the web preview'
+    mainClass = 'app.moneyinbox.core.Samples'
+    classpath = sourceSets.main.runtimeClasspath
+}

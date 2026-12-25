@@ -1,0 +1,98 @@
+package app.moneyinbox;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import app.moneyinbox.core.Ledger;
+import app.moneyinbox.core.Message;
+import app.moneyinbox.core.Parser;
+import app.moneyinbox.core.Samples;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+
+/** What the app keeps (settings, corrections, added messages) and where its messages come from. SMS text is read each time and never saved. */
+final class Store {
+    private static final long YEAR = 366L * 86_400_000L;
+    private final Context context;
+    private final SharedPreferences settings, corrections;
+
+    Store(Context context) {
+        this.context = context.getApplicationContext();
+        settings = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        corrections = this.context.getSharedPreferences("corrections", Context.MODE_PRIVATE);
+    }
+
+    boolean canReadSms() {
+        return BuildConfig.READS_SMS && context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    boolean sample() { return settings.getBoolean("sample", false); }
+    void setSample(boolean on) { settings.edit().putBoolean("sample", on).apply(); }
+    boolean reminders() { return settings.getBoolean("reminders", false); }
+    void setReminders(boolean on) { settings.edit().putBoolean("reminders", on).apply(); }
+    boolean firstTime(String notice) {
+        if (settings.getBoolean("told:" + notice, false)) return false;
+        settings.edit().putBoolean("told:" + notice, true).apply();
+        return true;
+    }
+
+    void correct(String key, String value) {
+        if (value.isEmpty()) corrections.edit().remove(key).apply(); else corrections.edit().putString(key, value).apply();
+    }
+
+    void wipe() {
+        corrections.edit().clear().apply();
+        settings.edit().remove("added").apply();
+    }
+
+    synchronized List<Message> added() {
+        List<Message> out = new ArrayList<>();
+        try {
+            JSONArray all = new JSONArray(settings.getString("added", "[]"));
+            for (int i = 0; i < all.length(); i++) out.add(new Message("", all.getJSONArray(i).getString(1), all.getJSONArray(i).getLong(0)));
+        } catch (JSONException damaged) {
+            // Show what could be read.
+        }
+        return out;
+    }
+
+    /** Keeps the payments found in pasted or shared text, and returns how many there were. */
+    synchronized int add(String text) {
+        List<Message> all = added();
+        int found = 0;
+        for (Message m : Message.split(text, System.currentTimeMillis())) {
+            if (Parser.parse(m) == null) continue;
+            found++;
+            boolean known = false;
+            for (Message old : all) known |= old.body.equals(m.body);
+            if (!known) all.add(m);
+        }
+        JSONArray json = new JSONArray();
+        for (Message m : all) json.put(new JSONArray().put(m.time).put(m.body));
+        settings.edit().putString("added", json.toString()).apply();
+        return found;
+    }
+
+    Ledger ledger() {
+        long now = System.currentTimeMillis();
+        List<Message> messages = sample() ? Samples.messages(now) : added();
+        if (!sample() && canReadSms()) readInbox(messages, now - YEAR);
+        Map<String, String> fixes = new HashMap<>();
+        for (Map.Entry<String, ?> e : corrections.getAll().entrySet()) fixes.put(e.getKey(), String.valueOf(e.getValue()));
+        return Ledger.build(messages, fixes, now);
+    }
+
+    private void readInbox(List<Message> out, long since) {
+        try (Cursor c = context.getContentResolver().query(Uri.parse("content://sms/inbox"), new String[] {"address", "body", "date"},
+                "date > ?", new String[] {Long.toString(since)}, "date DESC")) {
+            while (c != null && c.moveToNext()) out.add(new Message(c.getString(0), c.getString(1), c.getLong(2)));
+        }
+    }
+}

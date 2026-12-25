@@ -1,0 +1,89 @@
+package app.moneyinbox.core;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import app.moneyinbox.core.Entry.Type;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.Test;
+
+public class LedgerTest {
+    private static final long NOW = Dates.day(2026, 12, 20) + 36_000_000L;
+    private static final long MIN = 60_000L;
+
+    private static Message at(int month, int day, String sender, String body) { return new Message(sender, body, Dates.day(2026, month, day) + 36_000_000L); }
+    private static Ledger build(Message... m) { return Ledger.build(Arrays.asList(m), Collections.<String, String>emptyMap(), NOW); }
+
+    @Test public void bankAndLenderTellingOfOneEmiCountOnce() {
+        Ledger l = build(at(12, 5, "HDFCBK", "INR 8,450.00 debited from HDFC Bank XX1234 on 05-DEC-26. Info: ACH D- BAJAJ FINANCE LTD"),
+                at(12, 6, "BAJAJF", "We have received your EMI payment of Rs.8450 for loan 7712"));
+        assertEquals(1, l.entries.size());
+        assertEquals("Bajaj Finance", l.upcoming.get(0).name);
+        assertEquals("expected", l.upcoming.get(0).status);
+        assertEquals(Dates.day(2027, 1, 5), l.upcoming.get(0).due);
+    }
+
+    @Test public void twoEqualPurchasesFromOneBankBothCount() {
+        long t = NOW - 60 * MIN;
+        Ledger l = build(new Message("RajhiBank", "PoS Purchase\nAmount:SR 5\nAt:COFFEE\n10:00", t), new Message("RajhiBank", "PoS Purchase\nAmount:SR 5\nAt:COFFEE\n10:03", t + 3 * MIN));
+        assertEquals(2, l.entries.size());
+    }
+
+    @Test public void moneyMovedBetweenOwnAccountsIsNotSpending() {
+        Ledger l = build(new Message("HDFCBK", "Rs.900 debited from A/c XX1234 to VPA me@sbi on 20-12-26 UPI Ref 634512345678", NOW - 9 * MIN),
+                new Message("SBIUPI", "Your A/c X9876 credited by Rs.900 on 20Dec26 transfer from ME Ref No 634512345678", NOW - 8 * MIN));
+        assertEquals(1, l.entries.size());
+        assertEquals(Type.TRANSFER, l.entries.get(0).type);
+    }
+
+    @Test public void dueThenPaid() {
+        Message due = at(12, 10, "BAJAJF", "Bajaj Finance EMI of Rs.8,450 for loan 7712 is due on 25-12-2026");
+        assertEquals("due", build(due).upcoming.get(0).status);
+        Ledger paid = build(due, at(12, 18, "HDFCBK", "INR 8,450.00 debited from XX1234. ACH D- BAJAJ FINANCE LTD"));
+        assertEquals("expected", paid.upcoming.get(0).status);
+        assertEquals(Dates.day(2027, 1, 18), paid.upcoming.get(0).due);
+    }
+
+    @Test public void finishedLoanDropsOff() {
+        assertTrue(build(at(9, 5, "HDFCBK", "INR 8,450.00 debited from XX1234. ACH D- BAJAJ FINANCE LTD")).upcoming.isEmpty());
+    }
+
+    @Test public void cardBillClearsWhenPaid() {
+        Message bill = at(12, 12, "SBICRD", "Your SBI Card XX3321 statement: Total due Rs.4,310.00, due on 25-12-2026");
+        assertEquals(1, build(bill).upcoming.size());
+        assertTrue(build(bill, at(12, 14, "HDFCBK", "Payment of Rs.4310.00 towards your SBI credit card debited from A/c XX8890")).upcoming.isEmpty());
+    }
+
+    @Test public void correctionsApplyToOneOrToEveryMessageFromSomeone() {
+        Message a = at(11, 1, "SBI", "Your A/c X1 credited by Rs.30000 on 1Nov26 transfer from ACME LTD Ref No 634512345678");
+        Message b = at(12, 1, "SBI", "Your A/c X1 credited by Rs.30000 on 1Dec26 transfer from ACME LTD Ref No 634512345999");
+        Map<String, String> fix = new HashMap<>();
+        fix.put(Ledger.ONE + a.id(), "SALARY|Salary");
+        Ledger one = Ledger.build(Arrays.asList(a, b), fix, NOW);
+        assertEquals(Type.INCOME, one.entries.get(0).type);
+        assertEquals(Type.SALARY, one.entries.get(1).type);
+        fix.clear();
+        fix.put(Ledger.ALL + "in:acme ltd", "SALARY|Salary");
+        for (Entry e : Ledger.build(Arrays.asList(a, b), fix, NOW).entries) assertEquals(Type.SALARY, e.type);
+    }
+
+    @Test public void pastedMessagesKeepTheirOwnDates() {
+        List<Message> m = Message.split("Rs.500 debited from A/c XX1 to VPA a@b on 14-12-26\n \nEMI of Rs.900 for your loan is due on 25-12-2026", NOW);
+        assertEquals(2, m.size());
+        assertEquals(Dates.day(2026, 12, 14) + 12 * 60 * MIN, m.get(0).time);
+        assertEquals(NOW, m.get(1).time);
+    }
+
+    @Test public void everySampleIsRead() {
+        List<Message> samples = Samples.messages(NOW);
+        List<String> missed = new ArrayList<>();
+        for (Message m : samples) if (Parser.parse(m) == null) missed.add(m.body);
+        assertEquals(Collections.emptyList(), missed);
+        assertTrue(samples.size() > 60);
+    }
+}

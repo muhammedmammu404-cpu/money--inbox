@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.moneyinbox'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.moneyinbox'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '0.1'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    buildFeatures { buildConfig true }
+    flavorDimensions = ['messages']
+    productFlavors {
+        // Reads the SMS inbox. Play Protect blocks this one when it is installed from a link, so it goes out through Google Play.
+        inbox { dimension 'messages'; buildConfigField 'boolean', 'READS_SMS', 'true' }
+        // Has no SMS permission: people paste or share messages into it. Installs from a link.
+        lite { dimension 'messages'; applicationIdSuffix '.lite'; versionNameSuffix '-lite'; buildConfigField 'boolean', 'READS_SMS', 'false' }
+    }
+    signingConfigs {
+        release {
+            def store = System.getenv('SIGNING_STORE')
+            if (store) {
+                storeFile file(store)
+                storePassword System.getenv('SIGNING_PASSWORD')
+                keyAlias 'app'
+                keyPassword System.getenv('SIGNING_PASSWORD')
+            }
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+}
+
+dependencies { implementation project(':core') }

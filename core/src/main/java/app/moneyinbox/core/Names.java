@@ -1,0 +1,83 @@
+package app.moneyinbox.core;
+
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/** Bank, currency and category names. */
+final class Names {
+    private Names() {}
+
+    /** Pattern for a sender ID or message text, then the bank's name. */
+    private static final String[][] BANKS = {
+        {"hdfc", "HDFC Bank"}, {"icici", "ICICI Bank"}, {"\\bsbi|sbi(?:inb|upi|psg|crd)|cbssbi|atmsbi|state bank of india", "SBI"},
+        {"axis ?b", "Axis Bank"}, {"kotak", "Kotak Bank"}, {"pnbsms|punjab national", "PNB"}, {"bobtxn|bobsms|bank of baroda", "Bank of Baroda"},
+        {"canbnk|canara", "Canara Bank"}, {"fedbnk|federal bank", "Federal Bank"}, {"yesbnk|yes bank", "Yes Bank"}, {"idfc", "IDFC First Bank"},
+        {"indus(?:b|ind)", "IndusInd Bank"}, {"sibsms|south indian bank", "South Indian Bank"}, {"unionb|union bank", "Union Bank"},
+        {"bajaj|bajajf", "Bajaj Finance"}, {"paytm", "Paytm"}, {"rajhi|الراجحي", "Al Rajhi Bank"}, {"\\bsnb\\b|snb-|alahli|الأهلي", "SNB"},
+        {"riyad ?bank|بنك الرياض", "Riyad Bank"}, {"alinma|الإنماء|الانماء", "Alinma Bank"}, {"\\bsab\\b", "SAB"}, {"stc ?(?:bank|pay)", "STC Bank"},
+        {"albilad|البلاد", "Bank Albilad"}, {"aljazira|الجزيرة", "Bank AlJazira"}, {"\\banb\\b", "ANB"}, {"\\burpay\\b", "urpay"}, {"\\bbarq\\b", "barq"},
+        {"emirates ?nbd|enbd", "Emirates NBD"}, {"\\badcb\\b", "ADCB"}, {"\\bfab\\b", "FAB"}, {"mashreq", "Mashreq"}, {"\\bqnb\\b", "QNB"},
+    };
+    private static final String[][] CATEGORIES = {
+        {"Food", "swiggy|zomato|restaurant|cafe|coffee|starbucks|pizza|burger|kfc|mcdonald|dominos|baik|hungerstation|jahez|keeta|bakery|biryani|kitchen|food|مطعم|مطاعم|قهوة|مخبز"},
+        {"Groceries", "bigbasket|blinkit|zepto|grofers|dmart|grocer|supermarket|hypermarket|lulu|panda|othaim|carrefour|danube|tamimi|farm|kirana|بقالة|تموينات|أسواق|بنده"},
+        {"Fuel", "petrol|fuel|indian ?oil|bharat petro|hpcl|bpcl|iocl|\\bhp pay|aldrees|petromin|\\bsasco|naft|محطة|وقود"},
+        {"Travel", "uber|ola\\b|careem|rapido|irctc|railway|metro|indigo|air ?india|saudia|flynas|flyadeal|makemytrip|redbus|fastag|airline|taxi|bolt|jeeny"},
+        {"Phone and internet", "airtel|\\bjio|vodafone|\\bvi\\b|bsnl|recharge|broadband|\\bstc\\b|mobily|zain|lebara|telecom"},
+        {"Bills", "electric|\\bkseb|bescom|tneb|water|\\bgas\\b|\\bbill|sadad|\\bsec\\b|كهرباء|مياه|فاتورة|سداد"},
+        {"Rent", "\\brent\\b|ejar|landlord|nobroker|إيجار|ايجار"},
+        {"Health", "pharma|apollo|medplus|hospital|clinic|nahdi|dawaa|medical|صيدلية|مستشفى"},
+        {"Shopping", "amazon|amzn|flipkart|myntra|ajio|meesho|noon|jarir|extra\\b|ikea|\\bmall|store|\\bshein|temu|decathlon|tabby|tamara|namshi"},
+        {"Entertainment", "netflix|spotify|hotstar|prime video|youtube|bookmyshow|cinema|steam|playstation|shahid"},
+        {"Investment and insurance", "\\bsip\\b|mutual fund|zerodha|groww|upstox|\\blic\\b|insurance|premium|تأمين"},
+        {"Family and transfers", "western union|remit|enjaz|tahweel|mobily pay|حوالة"},
+    };
+    private static final Pattern[] BANK_RE = compile(BANKS, 0);
+    private static final Pattern[] CATEGORY_RE = compile(CATEGORIES, 1);
+    private static final Pattern SENT = Pattern.compile("@|\\btransfer|\\bsent\\b|\\btrf\\b|حوالة", Pattern.CASE_INSENSITIVE);
+
+    private static Pattern[] compile(String[][] rows, int column) {
+        Pattern[] out = new Pattern[rows.length];
+        for (int i = 0; i < rows.length; i++) out[i] = Pattern.compile(rows[i][column], Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return out;
+    }
+
+    static String bank(String sender, String body) {
+        for (String s : new String[] {sender, body})
+            for (int i = 0; i < BANKS.length; i++) if (BANK_RE[i].matcher(s).find()) return BANKS[i][1];
+        return "";
+    }
+
+    static String category(String party, String text) {
+        for (int i = 0; i < CATEGORIES.length; i++) if (CATEGORY_RE[i].matcher(party).find()) return CATEGORIES[i][0];
+        if (Pattern.compile("bill payment|سداد فاتورة|مدفوعات", Pattern.CASE_INSENSITIVE).matcher(text).find()) return "Bills";
+        return SENT.matcher(text).find() ? "Family and transfers" : "Other";
+    }
+
+    static String currency(String raw) {
+        String s = raw.toLowerCase(Locale.ROOT).replaceAll("[.\\s]", "");
+        switch (s) {
+            case "₹": case "rs": case "inr": return "INR";
+            case "sar": case "sr": case "رس": case "ريال": case "\u20c1": return "SAR";
+            case "aed": case "dh": case "dhs": case "دإ": return "AED";
+            case "$": case "us$": case "usd": return "USD";
+            case "€": return "EUR";
+            case "£": return "GBP";
+            default: return s.toUpperCase(Locale.ROOT);
+        }
+    }
+
+    /** "SWIGGY LTD" to "Swiggy Ltd"; leaves mixed-case names and payment addresses alone. */
+    static String tidy(String s) {
+        s = s.trim().replaceAll("\\s+", " ").replaceAll("[\\s*:;,/-]+$", "");
+        if (s.contains("@")) return s;
+        if (!s.equals(s.toUpperCase(Locale.ROOT)) && !s.equals(s.toLowerCase(Locale.ROOT))) return s;
+        StringBuilder b = new StringBuilder();
+        boolean start = true;
+        for (char c : s.toLowerCase(Locale.ROOT).toCharArray()) {
+            b.append(start ? Character.toUpperCase(c) : c);
+            start = !Character.isLetterOrDigit(c) && c != '\'';
+        }
+        return b.toString();
+    }
+}

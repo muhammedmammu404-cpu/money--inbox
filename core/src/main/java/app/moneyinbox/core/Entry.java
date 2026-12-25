@@ -1,0 +1,28 @@
+package app.moneyinbox.core;
+
+/** One thing that a bank message told us. */
+public final class Entry {
+    public enum Type { SALARY, INCOME, EXPENSE, REFUND, TRANSFER, EMI_PAID, EMI_DUE, BILL_DUE, IGNORED }
+
+    public String id = "";
+    public Type type;
+    public String currency = "";
+    /** Thousandths of the currency unit, because Gulf dinars use three decimals. */
+    public long amount;
+    public long time;
+    public String party = "";
+    public String category = "";
+    public String bank = "";
+    public String account = "";
+    public String ref = "";
+    /** Start of the due day in local time, or 0 when the message gives none. */
+    public long dueDate;
+    public boolean overdue;
+    public boolean edited;
+    public String sender = "";
+    public String body = "";
+
+    public boolean isDue() { return type == Type.EMI_DUE || type == Type.BILL_DUE; }
+    public boolean isMoneyIn() { return type == Type.SALARY || type == Type.INCOME || type == Type.REFUND; }
+    public boolean isMoneyOut() { return type == Type.EXPENSE || type == Type.EMI_PAID; }
+}
