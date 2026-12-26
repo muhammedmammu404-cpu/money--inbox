@@ -17,13 +17,18 @@ final class Dates {
     private Dates() {}
 
     /** First date in lower-case text, as the start of that local day, or 0. */
-    static long first(String text, long near) {
+    static long first(String text, long near, boolean monthFirst) {
         int at = Integer.MAX_VALUE;
         long found = 0;
         Matcher m = YMD.matcher(text);
         if (m.find()) { at = m.start(); found = day(num(m.group(1)), num(m.group(2)), num(m.group(3))); }
         m = DMY.matcher(text);
-        if (m.find() && m.start() < at) { at = m.start(); found = day(year(m.group(3)), num(m.group(2)), num(m.group(1))); }
+        if (m.find() && m.start() < at) {
+            at = m.start();
+            int a = num(m.group(1)), b = num(m.group(2)), y = year(m.group(3));
+            found = monthFirst ? day(y, a, b) : day(y, b, a);
+            if (found == 0) found = monthFirst ? day(y, b, a) : day(y, a, b);
+        }
         m = DMON.matcher(text);
         if (m.find() && m.start() < at) {
             at = m.start();

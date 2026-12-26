@@ -14,11 +14,22 @@ let from = 'home', tab = 'home', cur = '', month = 0, filter = 'all', cat = '', 
 const now = () => new Date(state.now);
 const monthStart = n => { const d = now(); return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); };
 const fmt = (t, o) => new Intl.DateTimeFormat('en-GB', o).format(t);
-const places = c => ['KWD', 'BHD', 'OMR'].includes(c) ? 3 : 2;
+const forms = {};
+/** How a currency is written: its sign, as in $, CA$, SAR, and how many decimals it has. */
+const form = c => forms[c] || (forms[c] = (() => {
+  try {
+    const f = new Intl.NumberFormat('en-US', {style: 'currency', currency: c});
+    return {sign: f.formatToParts(0).find(p => p.type === 'currency').value.trim(), places: f.resolvedOptions().maximumFractionDigits};
+  } catch (unknown) { return {sign: c, places: 2}; }
+})());
+const places = c => form(c).places;
 const num = (amt, c, whole) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-US', {minimumFractionDigits: whole ? 0 : places(c), maximumFractionDigits: whole ? 0 : places(c)}).format(amt / 1000);
-const sign = c => c === 'INR' ? '₹' : c;
-const full = (amt, c, whole) => (amt < 0 ? '−' : '') + (c === 'INR' ? '₹' : c + '\u00a0') + num(Math.abs(amt), c, whole);
-const money = (amt, c, whole) => state.hidden ? (c === 'INR' ? '₹' : c + '\u00a0') + '••••' : full(amt, c, whole);
+const sign = c => form(c).sign;
+const lead = c => sign(c) + (/[a-z]$/i.test(sign(c)) ? '\u00a0' : '');
+const full = (amt, c, whole) => (amt < 0 ? '−' : '') + lead(c) + num(Math.abs(amt), c, whole);
+const money = (amt, c, whole) => state.hidden ? lead(c) + '••••' : full(amt, c, whole);
+/** A whole amount without its currency, for where the currency is already shown. */
+const bare = amt => state.hidden ? '••••' : num(amt, cur, true);
 const days = t => { const d = now(); return Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); };
 const sum = (list, f) => list.reduce((s, e) => f(e) ? s + e.amt : s, 0);
 
@@ -40,7 +51,7 @@ const PATHS = {
   'EMI': 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5', 'in': 'M12 4v14M6 12l6 6 6-6', 'Transfer': 'M4 8h15l-4-4M20 16H5l4 4', 'Refund': 'M4 9h11a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4',
   'add': 'M12 5v14M5 12h14', 'list': 'M4 6h16M4 12h16M4 18h10', 'help': 'M4 5h16v11H9l-5 4zM12 8v3M12 13.500h.01', 'lock': 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
   'eye': 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'shut': 'M4 4l16 16M10 5.200C17 4 22 12 22 12s-1 2-3 4M6 7.500C3.500 9.500 2 12 2 12s4 7 10 7c1.500 0 3-.4 4-1',
-  'bell': 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', 'msg': 'M4 5h16v12H9l-5 3z', 'bin': 'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14', 'star': 'M4 14V5h16v14H4M8 9h8M8 13h5', 'next': 'm9 5 7 7-7 7', 'prev': 'm15 5-7 7 7 7',
+  'bell': 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', 'msg': 'M4 5h16v12H9l-5 3z', 'bin': 'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14', 'star': 'M4 14V5h16v14H4M8 9h8M8 13h5', 'down': 'm6 9 6 6 6-6', 'coin': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM14.500 9.500c-.5-1-1.500-1.500-2.500-1.500-1.500 0-2.500.8-2.500 2s1 1.700 2.500 2 2.500.8 2.500 2-1 2-2.500 2c-1 0-2-.5-2.500-1.500M12 6.500V8M12 16v1.500', 'next': 'm9 5 7 7-7 7', 'prev': 'm15 5-7 7 7 7',
   'gear': 'M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM10.300 3h3.400l.5 2.500 1.700 1 2.400-.9 1.700 3-1.900 1.600v2l1.900 1.600-1.700 3-2.400-.9-1.700 1-.5 2.500h-3.400l-.5-2.500-1.700-1-2.400.9-1.700-3 1.900-1.600v-2L4 8.600l1.700-3 2.400.9 1.700-1z',
   'search': 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500 20 20', 'close': 'M6 6l12 12M18 6 6 18', 'tick': 'm5 12 5 5 9-10', 'back': 'M20 12H5M11 6l-6 6 6 6', 'clock': 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 8v4l3 2', 'warn': 'M12 4 3 19h18zM12 10v4M12 16.500h.01', 'chart': 'M5 20V11M12 20V4M19 20v-6',
   'inbox': 'M3 13h5l2 3h4l2-3h5v7H3zM7 9h10M7 5h10',
@@ -56,10 +67,22 @@ function currencies() {
   for (const u of data.upcoming) n[u.cur] = n[u.cur] || 1;
   return Object.keys(n).sort((a, b) => n[b] - n[a]);
 }
-const seg = () => { const cs = currencies(); return cs.length > 1 ? `<div class="seg" role="group" aria-label="Currency">${cs.slice(0, 3).map(c => `<button data-do="cur" data-v="${esc(c)}" aria-pressed="${c === cur}">${esc(c)}</button>`).join('')}</div>` : ''; };
+const curButton = () => `<button class="cur" data-do="currency" data-v="" aria-label="Currency: ${esc(cur)}. Change">${esc(cur)}${icon('down')}</button>`;
+let names;
+const curName = c => { try { names = names || new Intl.DisplayNames(['en'], {type: 'currency'}); return names.of(c) || c; } catch (old) { return c; } };
+/** The rows of the currency list that match a search. Mine is true when the choice is for good, not only for what to show now. */
+function curRows(q, mine) {
+  const found = mine ? [] : currencies(), all = state.codes.split(' '), hit = c => (c + ' ' + curName(c) + ' ' + sign(c)).toLowerCase().includes(q.trim().toLowerCase());
+  const row = c => `<button class="row" data-do="cur" data-v="${c}${mine ? '!' : ''}" aria-pressed="${c === (mine ? state.home : cur)}"><span class="dot blue" aria-hidden="true">${esc(sign(c).slice(0, 3))}</span><span><b>${esc(curName(c))}</b><span class="sm mut">${c}</span></span>${c === (mine ? state.home : cur) ? `<span class="go2">${icon('tick')}</span>` : ''}</button>`;
+  const group = (h, cs) => cs.length ? `<h3 class="date">${h}</h3>${cs.map(row).join('')}` : '';
+  const rest = all.filter(c => !found.includes(c) && hit(c)).sort((a, b) => (b === state.home) - (a === state.home) || curName(a).localeCompare(curName(b)));
+  return group('In your messages', found.filter(hit)) + group('All currencies', rest) || '<p class="mut" style="padding:24px 16px">No currency found. Try its name or its three-letter code.</p>';
+}
 const gear = () => `<button class="ico" data-tab="settings" aria-label="Settings">${icon('gear')}</button>`;
-const bar = (title, more = seg()) => `<header class="bar"><h1>${title}</h1>${more}${gear()}</header>`;
+const bar = (title, more = curButton()) => `<header class="bar"><h1>${title}</h1>${more}${gear()}</header>`;
 const sampleNote = () => state.sample ? `<div class="note"><span>Sample data, not real money</span><button data-do="${state.preview ? 'about' : 'useMine'}">${state.preview ? 'About' : 'Use mine'}</button></div>` : '';
+/** Buttons for the other currencies that do have payments. */
+const others = () => currencies().filter(c => c !== cur).slice(0, 3).map(c => `<div style="padding:0 16px"><button class="btn" data-do="cur" data-v="${esc(c)}">Show ${esc(curName(c))}</button></div>`).join('');
 const nothing = (ic, h, p) => `<div class="empty">${dot(ic, 'blue')}<h2>${h}</h2><p class="mut">${p}</p></div>`;
 const head = (h, b = '') => `<div class="head"><h2>${h}</h2>${b}</div>`;
 const card = rows => `<div class="card">${rows}</div>`;
@@ -97,26 +120,26 @@ const catRow = (c, a, max, before) => {
   return `<button class="row" data-do="cat" data-v="${esc(c)}">${dot(c)}<span><span style="display:flex;justify-content:space-between;gap:12px"><b>${esc(c)}</b><span class="amt">${money(a, cur, true)}</span></span><span class="meter"><i style="--w:${a / max * 100}%"></i></span>${text ? `<span class="sm mut" style="display:block;margin-top:6px">${text}</span>` : ''}</span></button>`;
 };
 const byAmount = o => Object.entries(o).sort((a, b) => (b[1].amt || b[1]) - (a[1].amt || a[1]));
-const setRow = (act, ic, tone, title, sub, on) => `<button class="row" data-do="${act}" ${act === 'feedback' ? 'data-v=""' : ''} ${on === undefined ? '' : `role="switch" aria-checked="${on}"`}>${dot(ic, tone)}<span><b>${title}</b><span class="sm mut">${sub}</span></span>${on === undefined ? `<span class="go2">${icon('next')}</span>` : '<span class="sw"></span>'}</button>`;
+const setRow = (act, ic, tone, title, sub, on) => `<button class="row" data-do="${act}" ${act === 'feedback' ? 'data-v=""' : act === 'currency' ? 'data-v="mine"' : ''} ${on === undefined ? '' : `role="switch" aria-checked="${on}"`}>${dot(ic, tone)}<span><b>${title}</b><span class="sm mut">${sub}</span></span>${on === undefined ? `<span class="go2">${icon('next')}</span>` : '<span class="sw"></span>'}</button>`;
 
 const views = {
-  welcome: () => `<div class="hello"><div class="art" aria-hidden="true"><p>Salary deposit<br>Amount: SAR 6,500.00</p><p>EMI of ₹8,450 is due on 15 Jan</p><p><span>Left this month</span><span class="num">SAR 2,035</span></p></div>
+  welcome: () => `<div class="hello"><div class="art" aria-hidden="true"><p>Salary deposit<br>Amount: ${full(65e5, cur)}</p><p>EMI of ${full(115e4, cur)} is due on 15 Jan</p><p><span>Left this month</span><span class="num">${full(2035e3, cur, true)}</span></p></div>
     <h1>See all your money in one place</h1><p class="mut">${esc(state.name)} reads the messages your bank already sends you and adds up your salary, spending and EMIs.</p>
-    <div style="margin:12px 0"><div class="row">${dot('msg', 'blue')}<span><b>Bank messages only</b><span class="sm mut">OTPs and personal chats are skipped</span></span></div><div class="row">${dot('lock', 'green')}<span><b>Stays on your phone</b><span class="sm mut">The app has no internet access</span></span></div></div>
-    ${state.canRead ? '<button class="btn go" data-do="askRead">Read my bank messages</button>' : '<button class="btn go" data-do="paste">Add a bank message</button>'}
+    <div style="margin:12px 0"><div class="row">${dot('msg', 'blue')}<span><b>Bank messages only</b><span class="sm mut">OTPs and personal chats are skipped</span></span></div><div class="row">${dot('lock', 'green')}<span><b>Stays on your phone</b><span class="sm mut">The app has no internet access</span></span></div>${setRow('currency', 'coin', 'gold', 'Your currency', esc(curName(state.home)) + ', ' + state.home)}</div>
+    ${state.canRead ? '<p class="sm mut" style="margin-bottom:8px">If you allow it, the app looks through the last 12 months of SMS on this phone to find bank messages. Nothing is read before you say yes.</p><button class="btn go" data-do="askRead">Allow bank messages</button><button class="btn txt" data-do="paste">Add messages myself</button>' : '<p class="sm mut" style="margin-bottom:8px">This app can’t open your messages. It sees only what you paste or share into it.</p><button class="btn go" data-do="paste">Add a bank message</button>'}
     <button class="btn txt" data-do="sample">Try it with sample data</button></div>`,
 
   home() {
     const t = totals(month), left = t.in - t.emi - t.spent, whole = Math.max(t.in, t.emi + t.spent) || 1;
     const soon = data.upcoming.filter(u => days(u.due) <= 35).slice(0, 2), accs = data.accounts || [];
     const any = t.list.some(e => !isDue(e) && e.type !== 'IGNORED');
-    const lead = !t.in ? 'Paid out this month' : left >= 0 ? 'Left to spend' : 'Spent more than came in';
-    return bar(esc(state.name)) + sampleNote() + monthBar() + `<section class="hero"><div class="lead"><span>${lead}</span><button class="ico" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></div>
+    const title = !t.in ? 'Paid out this month' : left >= 0 ? 'Left to spend' : 'Spent more than came in';
+    return bar(esc(state.name)) + sampleNote() + monthBar() + `<section class="hero"><div class="lead"><span>${title}</span><button class="ico" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></div>
       <p class="num big"><small>${esc(sign(cur))}</small>${state.hidden ? '••••' : num(Math.abs(t.in ? left : t.emi + t.spent), cur, true)}</p>
       <div class="split" aria-hidden="true"><i style="flex:${t.spent / whole};background:#fff" ${t.spent ? '' : 'hidden'}></i><i style="flex:${t.emi / whole};background:#ffc24a" ${t.emi ? '' : 'hidden'}></i><i style="flex:${Math.max(0, left) / whole};background:rgba(255,255,255,.25)" ${left > 0 ? '' : 'hidden'}></i></div>
-      <div class="keys"><p><span style="--c:#fff">Spent</span><b class="num">${money(t.spent, cur, true)}</b></p><p><span style="--c:#ffc24a">EMIs</span><b class="num">${money(t.emi, cur, true)}</b></p><p><span class="bare">Money in</span><b class="num">${money(t.in, cur, true)}</b></p></div></section>
+      <div class="keys"><p><span style="--c:#fff">Spent</span><b class="num">${bare(t.spent)}</b></p><p><span style="--c:#ffc24a">EMIs</span><b class="num">${bare(t.emi)}</b></p><p><span class="bare">Money in</span><b class="num">${bare(t.in)}</b></p></div></section>
       <div class="quick"><button data-do="paste">${dot('add')}Add</button><button data-do="goto" data-v="in">${dot('in', '')}Income</button><button data-do="goto" data-v="spend">${dot('Shopping', '')}Spending</button><button data-do="feedback" data-v="">${dot('help')}Feedback</button></div>`
-      + (any ? '' : nothing('inbox', 'Nothing in this month', 'No payments in ' + esc(cur || 'any currency') + ' were found in your bank messages.'))
+      + (any ? '' : nothing('inbox', 'Nothing in this month', `No payments in ${esc(curName(cur))} were found in your bank messages for this month.`) + others())
       + (accs.length ? head('Accounts', accs.length > 3 ? '<button data-do="accounts">See all</button>' : '') + card(accs.slice(0, 3).map(accRow).join('')) : '')
       + (month === 0 && soon.length ? head('Coming up', '<button data-tab="emis">See all</button>') + card(soon.map(upcomingRow).join('')) : '');
   },
@@ -134,7 +157,7 @@ const views = {
     if (last) out += '</div>';
     return bar('Activity') + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
       <div class="chips" role="group" aria-label="Show">${cat ? `<button data-do="uncat" aria-pressed="true"><span>${esc(cat)}, ${fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
-      <div id="list">${out || nothing('search', 'Nothing found', 'Try another filter or search.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
+      <div id="list">${out || nothing('search', 'Nothing found', 'Try another filter, search or currency.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
   },
 
   insights() {
@@ -167,6 +190,7 @@ const views = {
 
   settings: () => `<header class="bar back"><button class="ico" data-do="leave" aria-label="Back">${icon('back')}</button><h1>Settings</h1></header>
     ${head('Security')}${card(setRow('lock', 'lock', 'blue', 'App lock', 'Open with fingerprint, face or phone PIN', state.lock) + setRow('hide', 'shut', 'blue', 'Hide amounts', 'Show dots in place of numbers', state.hidden))}
+    ${head('Money')}${card(setRow('currency', 'coin', 'gold', 'My currency', esc(curName(state.home)) + ', ' + state.home))}
     ${head('Messages')}${card((state.canRead ? setRow(state.granted ? 'appSettings' : 'askRead', 'msg', 'green', state.granted ? 'Reading bank messages' : 'Allow bank messages', state.granted ? 'The last 12 months, each time you open the app' : 'Needed to find your salary, spending and EMIs') : '') + setRow('paste', 'add', 'green', 'Add a message', 'Paste it, or use Share in your messages app') + setRow('reminders', 'bell', 'green', 'EMI and bill reminders', 'Three days before, and on the day', state.reminders))}
     ${head('Help')}${card(setRow('feedback', 'help', 'violet', 'Send feedback', 'You see the text before it is sent') + setRow('sample', 'star', 'violet', 'Sample data', 'Show made-up messages in place of yours', state.sample) + setRow('wipe', 'bin', 'rose', 'Delete what I added', 'Added messages and corrections. Your SMS stays'))}
     ${head('Privacy')}<p style="margin:0 20px">Everything is worked out on this phone. The app has no internet permission, so it cannot send your messages anywhere. Feedback goes out only through an app you pick.</p><p class="sm mut" style="margin:12px 20px 0">${esc(state.name)} test version ${esc(state.version)}. Not a bank, and not connected to your bank.</p>`,
@@ -175,7 +199,7 @@ const views = {
 let drawn = '';
 function render(keep) {
   const cs = currencies();
-  if (!cs.includes(cur)) cur = cs[0] || '';
+  if (!cur || !cs.includes(cur) && cur !== state.home) cur = state.chosen || cs.includes(state.home) || !cs.length ? state.home : cs[0];
   const main = $('#main'), y = main.scrollTop, start = !state.granted && !state.sample && !state.added;
   const view = start && tab !== 'settings' ? 'welcome' : tab;
   $('#nav').hidden = view === 'welcome' || view === 'settings';
@@ -200,7 +224,14 @@ const mask = s => s.replace(/https?:\S+/g, '[link]').replace(/[\w.-]+@[\w.-]+/g,
 
 const actions = {
   month: v => { month += +v; render(); },
-  cur: v => { cur = v; shown = 100; render(true); },
+  currency: v => sheet(`<h2 tabindex="-1" autofocus>${v ? 'My currency' : 'Choose a currency'}</h2><div class="find" style="margin:12px 0 0">${icon('search')}<input type="search" id="c-q" data-mine="${v}" placeholder="Search" aria-label="Search by currency name or code"></div><div id="c-list">${curRows('', v)}</div>`),
+  cur(v) {
+    const code = v.slice(0, 3);
+    close(); shown = 100; cur = code;
+    // Looking at another currency found in the messages doesn't change the person's own one, because that decides what $ and Rs mean.
+    if (v.length === 3 && currencies().includes(code)) { render(true); return; }
+    app.setCurrency(code); reload();
+  },
   filter: v => { filter = v; shown = 100; render(); },
   cat: v => { from = tab; tab = 'activity'; filter = 'all'; query = ''; cat = v; shown = 100; render(); },
   uncat: () => { cat = ''; tab = from; render(); },
@@ -208,8 +239,8 @@ const actions = {
   close,
   askRead: () => app.askRead(),
   appSettings: () => app.appSettings(),
-  sample: () => { app.setSample(!state.sample); tab = 'home'; month = 0; reload(); render(); },
-  useMine: () => { app.setSample(false); state = JSON.parse(app.state()); tab = 'home'; if (state.canRead && !state.granted) app.askRead(); reload(); render(); },
+  sample: () => { app.setSample(!state.sample); tab = 'home'; month = 0; cur = ''; reload(); render(); },
+  useMine: () => { app.setSample(false); state = JSON.parse(app.state()); tab = 'home'; cur = ''; if (state.canRead && !state.granted) app.askRead(); reload(); render(); },
   pick: v => { month = +v; render(true); },
   accounts: () => sheet(`<h2>Accounts</h2><div style="margin:8px -16px 0">${data.accounts.map(accRow).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
   leave: () => { tab = 'home'; render(); },
@@ -246,7 +277,7 @@ const actions = {
   paste: () => sheet(`<h2>Add bank messages</h2><label>Paste one or more, with an empty line between them<textarea id="p-text" dir="auto"></textarea></label><button class="btn go" data-do="add">Add</button><button class="btn txt" data-do="close">Cancel</button>`),
   add() {
     const n = app.addText($('#p-text').value);
-    if (n > 0) { if (state.sample) app.setSample(false); tab = 'activity'; close(); reload(); snack(n === 1 ? '1 payment added' : `${n} payments added`); }
+    if (n > 0) { if (state.sample) app.setSample(false); tab = 'activity'; cur = ''; close(); reload(); snack(n === 1 ? '1 payment added' : `${n} payments added`); }
     else notice('No payment found', state.preview ? 'Adding messages works only in the Android app.' : state.name + ' couldn’t read a payment in that text. OTPs, offers and failed payments are skipped on purpose.');
   },
   feedback(id) {
@@ -267,6 +298,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => { if (ev.target.id === 'f-type') $('#f-catl').hidden = ev.target.value !== 'EXPENSE'; });
 document.addEventListener('input', ev => {
+  if (ev.target.id === 'c-q') { $('#c-list').innerHTML = curRows(ev.target.value, ev.target.dataset.mine); return; }
   if (ev.target.id !== 'q') return;
   query = ev.target.value; shown = 100;
   const box = document.createElement('div');

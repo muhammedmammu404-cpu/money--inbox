@@ -6,13 +6,17 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.telephony.TelephonyManager;
+import app.moneyinbox.core.Currencies;
 import app.moneyinbox.core.Ledger;
 import app.moneyinbox.core.Message;
 import app.moneyinbox.core.Parser;
 import app.moneyinbox.core.Samples;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -41,6 +45,26 @@ final class Store {
     void setLock(boolean on) { settings.edit().putBoolean("lock", on).apply(); }
     boolean reminders() { return settings.getBoolean("reminders", false); }
     void setReminders(boolean on) { settings.edit().putBoolean("reminders", on).apply(); }
+    boolean choseCurrency() { return settings.contains("currency"); }
+    void setCurrency(String code) { if (Currencies.CODES.contains(code)) settings.edit().putString("currency", code).apply(); }
+
+    /** The currency that the person picked or, until they do, the one of the country their SIM card or phone is set to. */
+    String currency() {
+        String chosen = settings.getString("currency", "");
+        if (!chosen.isEmpty()) return chosen;
+        TelephonyManager phone = context.getSystemService(TelephonyManager.class);
+        String sim = phone == null || phone.getSimCountryIso() == null ? "" : phone.getSimCountryIso().toUpperCase(Locale.ROOT);
+        for (String country : new String[] {sim, Locale.getDefault().getCountry()}) {
+            try {
+                Currency c = Currency.getInstance(new Locale("", country));
+                if (c != null && Currencies.CODES.contains(c.getCurrencyCode())) return c.getCurrencyCode();
+            } catch (IllegalArgumentException noSuchCountry) {
+                // Try the next one.
+            }
+        }
+        return "USD";
+    }
+
     boolean firstTime(String notice) {
         if (settings.getBoolean("told:" + notice, false)) return false;
         settings.edit().putBoolean("told:" + notice, true).apply();
@@ -71,8 +95,8 @@ final class Store {
     synchronized int add(String text) {
         List<Message> all = added();
         int found = 0;
-        for (Message m : Message.split(text, System.currentTimeMillis())) {
-            if (Parser.parse(m) == null) continue;
+        for (Message m : Message.split(text, currency(), System.currentTimeMillis())) {
+            if (Parser.parse(m, currency()) == null) continue;
             found++;
             boolean known = false;
             for (Message old : all) known |= old.body.equals(m.body);
@@ -86,11 +110,11 @@ final class Store {
 
     Ledger ledger() {
         long now = System.currentTimeMillis();
-        List<Message> messages = sample() ? Samples.messages(now) : added();
+        List<Message> messages = sample() ? Samples.messages(now, currency()) : added();
         if (!sample() && canReadSms()) readInbox(messages, now - YEAR);
         Map<String, String> fixes = new HashMap<>();
         for (Map.Entry<String, ?> e : corrections.getAll().entrySet()) fixes.put(e.getKey(), String.valueOf(e.getValue()));
-        return Ledger.build(messages, fixes, now);
+        return Ledger.build(messages, currency(), fixes, now);
     }
 
     private void readInbox(List<Message> out, long since) {

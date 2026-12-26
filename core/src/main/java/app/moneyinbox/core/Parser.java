@@ -1,7 +1,6 @@
 package app.moneyinbox.core;
 
 import app.moneyinbox.core.Entry.Type;
-import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,16 +30,16 @@ public final class Parser {
     private static final Pattern BILL = p("credit card|\\bcard\\b|statement|\\bbill\\b|electricity|broadband|postpaid|فاتورة|بطاقة");
     private static final Pattern LENDER_THANKS = p("(?:received|thank you for)[^.\\n]*(?:emi|instal?lment|loan)|(?:emi|instal?lment|loan)[^.\\n]*(?:received|successfully paid|has been paid|is paid)|تم سداد");
 
-    private static final Pattern DEBIT = p("\\bdebited\\b|\\bspent\\b|\\bpaid\\b|\\bsent\\b|withdrawn|withdrawal|\\bwithdrew\\b|\\bpurchase\\b|\\bdebit\\b(?! card)|deducted|\\btransferred\\b|\\b(?:local|internal|sarie) transfer\\b|outgoing|outward|\\bcharged\\b|\\bused (?:for|at)\\b|bill payment|\\btxn of\\b|\\btransaction of\\b|شراء|خصم|سحب|صادرة|سداد|دفع|مدفوعات");
-    private static final Pattern CREDIT = p("\\bcredited\\b|\\breceived\\b|\\bdeposit(?:ed)?\\b|\\bincoming\\b|inward|credit transfer|salary|\\brefund|\\breversed\\b|\\breversal\\b|إيداع|ايداع|واردة|راتب|رواتب|استرداد|إضافة");
+    private static final Pattern DEBIT = p("\\bdebited\\b|\\bspent\\b|\\bpaid\\b|\\bsent\\b|withdrawn|withdrawal|\\bwithdrew\\b|\\bpurchase\\b|\\bdebit\\b(?! card)|deducted|\\btransferred\\b|\\b(?:local|internal|sarie) transfer\\b|outgoing|outward|\\bcharged\\b|\\bused (?:for|at)\\b|bill payment|\\btxn of\\b|\\btransaction of\\b|\\bmade an? (?:[^.\\n]|\\.\\d)*(?:transaction|payment)|\\d ?(?-i:DR)\\b|شراء|خصم|سحب|صادرة|سداد|دفع|مدفوعات");
+    private static final Pattern CREDIT = p("\\bcredited\\b|\\breceived\\b|\\bdeposit(?:ed)?\\b|\\bincoming\\b|inward|credit transfer|salary|\\brefund|\\breversed\\b|\\breversal\\b|\\d ?(?-i:CR)\\b|إيداع|ايداع|واردة|راتب|رواتب|استرداد|إضافة");
     private static final Pattern REFUND = p("refund|\\breversed\\b|\\breversal\\b|cashback|استرداد|استرجاع|عكسية|عكس عملية");
     private static final Pattern SALARY = p("\\bsalary\\b|\\bsal\\b|payroll|\\bwages\\b|راتب|رواتب");
     private static final Pattern CARD_PAYMENT = p("payment[^\\n]*received[^\\n]*(?:credit )?card|received[^\\n]*payment[^\\n]*card|(?:towards|to) (?:your )?[^.\\n]*credit card|credit card (?:bill )?payment|\\bcc payment\\b|سداد بطاقة|سداد البطاقة");
     private static final Pattern OWN = p("own account|between your accounts|self transfer|بين حساباتك|بين حساباتي");
     private static final Pattern ATM = p("\\batm\\b|cash withdrawal|withdrawn|\\bwithdrawal\\b|سحب نقدي|صراف|سحب:");
 
-    private static final String CUR = "₹|rs\\.?|inr|sar|sr|\\u20c1|ر\\.?\\s?س\\.?|ريال|aed|dhs?\\.?|د\\.إ|qar|kwd|bhd|omr|usd|us\\$|\\$|eur|€|gbp|£";
-    private static final String NUM = "(\\d[\\d,]*(?:\\.\\d{1,3})?)";
+    private static final String CUR = Currencies.ANY;
+    private static final String NUM = "(\\d{1,3}(?: \\d{3})+,\\d{2}(?!\\d)|\\d[\\d,.']*\\d|\\d)";
     private static final Pattern MONEY = p("(?<![\\p{L}\\d])(" + CUR + ")\\s*:?\\s*" + NUM + "|(?<![\\d.,*x])" + NUM + "\\s?(" + CUR + ")(?!\\p{L})");
     private static final Pattern BALANCE = p("(?<!minimum |min )(?:\\bbal(?:ance)?\\b|الرصيد|رصيد(?:ك)?)(?! transfer| due)[^\\d\\n₹$]{0,24}?(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + ")?(?![\\d/-]))");
     private static final Pattern BARE = p("(?:debited|credited|deducted)\\s+(?:by|with|for)\\s+" + NUM + "(?![\\d/-])");
@@ -51,18 +50,21 @@ public final class Parser {
     private static final Pattern MASKED = p("[x*]{1,}(\\d{3,6})(?!\\d)");
     private static final Pattern REF = p("(?:upi|ref(?:erence)?|rrn|utr|imps|neft|txn)(?:\\s*(?:ref|no|id|number)?\\.?){0,2}\\s*[:/#-]?\\s*(\\d{9,16})");
 
-    private static final String END = "(?=\\s+(?:on|ref|refno|upi|via|for|from|dated|with|and|towards|using|in)\\b|\\s+(?:في|بتاريخ|مبلغ)|\\s*[.;,(\\n]|\\s*-\\s*(?:ref|upi)|\\s*$)";
+    private static final String END = "(?=\\s+(?:credited|on|ref|refno|upi|via|for|from|dated|with|and|towards|using|in)\\b|\\s+(?:في|بتاريخ|مبلغ)|\\s*[.;,(\\n]|\\s*-\\s*(?:ref|upi)|\\s*$)";
     private static final Pattern VPA = p("\\bvpa\\s+([\\w.-]+@\\w+)(?:\\s*\\(?([a-z][a-z .&]+?)\\)?(?=\\s+on\\b|\\s*[(.]|\\s*$))?");
     private static final Pattern ICICI = p(";\\s*([^;]{2,40}?)\\s+credited");
     private static final Pattern OUT_LABEL = p("(?m)^\\s*(?:at|to|merchant|beneficiary|biller|لدى|إلى|الى|المستفيد|المفوتر)\\s*:\\s*([^\\n]*\\p{L}[^\\n]*)$");
     private static final Pattern IN_LABEL = p("(?m)^\\s*(?:from|sender|by|من|المرسل|المحول)\\s*:\\s*([^\\n]*\\p{L}[^\\n]*)$");
-    private static final Pattern OUT = p("(?:\\btrf to|\\btransfer to|\\bat|\\bto|\\btowards|لدى|إلى|الى)\\s*:?\\s+(?!(?:your|a/c|ac|acct|account|vpa|block|know|be|pay)\\b)([\\p{L}\\d][^\\n]{1,60}?)" + END);
+    private static final Pattern OUT = p("(?:\\btrf to|\\btransfer to|\\b(?:transaction|payment|purchase) with|\\bat|\\bto|\\btowards|لدى|إلى|الى)\\s*:?\\s+(?!(?:your|a/c|ac|acct|account|vpa|block|know|be|pay)\\b)([\\p{L}\\d][^\\n]{1,60}?)" + END);
     private static final Pattern IN = p("(?:\\btransfer from|\\bfrom|\\bby|من)\\s*:?\\s+(?!(?:your|a/c|ac|acct|account|vpa|rs|inr|sar|neft|imps|upi)\\b)([\\p{L}][^\\n]{1,60}?)" + END);
     private static final Pattern NEFT_NAME = p("(?:neft|rtgs|imps)[^\\n]*?[-/ ]([a-z][a-z .&]{3,40}?)(?=[-/.,\\n]|\\s+(?:on|ref|avl|sal)\\b|$)");
     private static final Pattern LENDER = p("\\b((?:[a-z&]+ )?(?:finance|finserv|fincorp|housing finance|capital))\\b");
     private static final Pattern LOAN_KIND = p("\\b(home|housing|car|auto|vehicle|personal|education|gold|two[- ]wheeler|bike|consumer durable) loan");
 
-    public static Entry parse(Message msg) {
+    public static Entry parse(Message msg) { return parse(msg, ""); }
+
+    /** Home is the person's own currency. It settles signs that several countries share, such as $ and Rs. */
+    public static Entry parse(Message msg, String home) {
         String sender = msg.sender.trim();
         if (has(PHONE, sender) || has(PROMO_SENDER, sender)) return null;
         String body = digits(msg.body).trim();
@@ -75,25 +77,27 @@ public final class Parser {
         e.time = msg.time;
         e.sender = sender;
         e.body = msg.body.trim();
-        if (!amount(text, e)) return null;
+        e.bank = Names.bank(sender, body);
+        // An Indian bank's Rs is INR wherever the person lives now.
+        if (Names.isIndian(e.bank)) home = "INR";
+        if (!amount(text, e, home)) return null;
         e.account = account(text);
-        e.balance = balance(text, e.currency);
+        e.balance = balance(text, e.currency, home);
         if (has(PROMO, text) && e.account.isEmpty()) return null;
         Matcher ref = REF.matcher(text);
         if (ref.find()) e.ref = ref.group(1);
-        e.bank = Names.bank(sender, body);
 
         String past = WILL.matcher(text).replaceAll(" ");
         int debit = at(DEBIT, past), credit = at(CREDIT, past);
         boolean emi = has(EMI, text) || (debit >= 0 && has(LENDER_DEBIT, text));
         boolean overdue = has(OVERDUE, text), failed = has(FAILED, text);
 
-        if (emi && (overdue || failed)) return due(e, Type.EMI_DUE, text, true);
+        if (emi && (overdue || failed)) return due(e, Type.EMI_DUE, text, true, home);
         if (failed) return null;
         if (emi && has(LENDER_THANKS, past)) return emiPaid(e, text);
         if (has(FUTURE, text) && debit < 0 && (credit < 0 || !e.account.isEmpty() && has(BILL, text) && !past.matches("(?is).*\\bcredited\\b.*"))) {
-            if (emi) return due(e, Type.EMI_DUE, text, false);
-            return has(BILL, text) ? due(e, Type.BILL_DUE, text, overdue) : null;
+            if (emi) return due(e, Type.EMI_DUE, text, false, home);
+            return has(BILL, text) ? due(e, Type.BILL_DUE, text, overdue, home) : null;
         }
         if (has(CARD_PAYMENT, past)) return done(e, Type.TRANSFER, "Card bill payment", "Transfer");
         if (debit < 0 && credit < 0) return null;
@@ -121,11 +125,12 @@ public final class Parser {
 
     private static Entry emiPaid(Entry e, String text) { return done(e, Type.EMI_PAID, loanName(text, e.bank), "EMI"); }
 
-    private static Entry due(Entry e, Type type, String text, boolean overdue) {
+    private static Entry due(Entry e, Type type, String text, boolean overdue, String home) {
+        boolean monthFirst = home.equals("USD");
         String t = text.toLowerCase(Locale.ROOT);
         Matcher m = p("\\bdue\\b|\\bon\\b|pay by|استحقاق|مستحق|بتاريخ").matcher(t);
-        while (m.find() && e.dueDate == 0) e.dueDate = Dates.first(t.substring(m.start(), Math.min(t.length(), m.start() + 45)), e.time);
-        if (e.dueDate == 0) e.dueDate = Dates.first(t, e.time);
+        while (m.find() && e.dueDate == 0) e.dueDate = Dates.first(t.substring(m.start(), Math.min(t.length(), m.start() + 45)), e.time, monthFirst);
+        if (e.dueDate == 0) e.dueDate = Dates.first(t, e.time, monthFirst);
         e.overdue = overdue;
         boolean loan = type == Type.EMI_DUE;
         String name = loan ? loanName(text, e.bank) : has(p("card|بطاقة"), text) ? (e.bank + " card").trim() : e.bank;
@@ -145,46 +150,39 @@ public final class Parser {
     }
 
     /** The account balance, when the message gives one in the payment's own currency. A card's credit limit isn't one. */
-    private static long balance(String text, String currency) {
+    private static long balance(String text, String currency, String home) {
         Matcher m = BALANCE.matcher(text);
         while (m.find()) {
             String num = m.group(2) != null ? m.group(2) : m.group(3), cur = m.group(1) != null ? m.group(1) : m.group(4);
-            if (cur != null && !Names.currency(cur).equals(currency)) continue;
-            try {
-                return new BigDecimal(num.replace(",", "")).movePointRight(3).longValueExact();
-            } catch (ArithmeticException | NumberFormatException unreadable) {
-                return -1;
-            }
+            if (cur == null || Currencies.code(cur, home).equals(currency)) return Currencies.thousandths(num, currency);
         }
         return -1;
     }
 
-    private static boolean amount(String text, Entry e) {
+    private static boolean amount(String text, Entry e, String home) {
         Matcher m = MONEY.matcher(text);
-        String num = null, cur = null;
+        String num = null;
         while (m.find()) {
             boolean prefix = m.group(1) != null;
             String before = text.substring(Math.max(0, m.start() - 36), m.start());
             if (has(NOT_AMOUNT, before)) continue;
+            String cur = Currencies.code(prefix ? m.group(1) : m.group(4), home);
+            if (cur.isEmpty()) continue;
             boolean labelled = has(LABEL, before);
             if (num == null || labelled) {
                 num = prefix ? m.group(2) : m.group(3);
-                cur = prefix ? m.group(1) : m.group(4);
+                e.currency = cur;
             }
             if (labelled) break;
         }
         if (num == null) {
+            // Some banks leave the currency out, such as SBI in its UPI alerts.
             m = BARE.matcher(text);
             if (!m.find()) return false;
             num = m.group(1);
-            cur = "inr"; // SBI UPI alerts leave the currency out.
+            e.currency = home.isEmpty() ? "INR" : home;
         }
-        try {
-            e.amount = new BigDecimal(num.replace(",", "")).movePointRight(3).longValueExact();
-        } catch (ArithmeticException | NumberFormatException tooLong) {
-            return false;
-        }
-        e.currency = Names.currency(cur);
+        e.amount = Currencies.thousandths(num, e.currency);
         return e.amount > 0;
     }
 

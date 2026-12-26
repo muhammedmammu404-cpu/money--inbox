@@ -17,7 +17,7 @@ public class LedgerTest {
     private static final long MIN = 60_000L;
 
     private static Message at(int month, int day, String sender, String body) { return new Message(sender, body, Dates.day(2026, month, day) + 36_000_000L); }
-    private static Ledger build(Message... m) { return Ledger.build(Arrays.asList(m), Collections.<String, String>emptyMap(), NOW); }
+    private static Ledger build(Message... m) { return Ledger.build(Arrays.asList(m), "", Collections.<String, String>emptyMap(), NOW); }
 
     @Test public void bankAndLenderTellingOfOneEmiCountOnce() {
         Ledger l = build(at(12, 5, "HDFCBK", "INR 8,450.00 debited from HDFC Bank XX1234 on 05-DEC-26. Info: ACH D- BAJAJ FINANCE LTD"),
@@ -71,26 +71,32 @@ public class LedgerTest {
         Message b = at(12, 1, "SBI", "Your A/c X1 credited by Rs.30000 on 1Dec26 transfer from ACME LTD Ref No 634512345999");
         Map<String, String> fix = new HashMap<>();
         fix.put(Ledger.ONE + a.id(), "SALARY|Salary");
-        Ledger one = Ledger.build(Arrays.asList(a, b), fix, NOW);
+        Ledger one = Ledger.build(Arrays.asList(a, b), "", fix, NOW);
         assertEquals(Type.INCOME, one.entries.get(0).type);
         assertEquals(Type.SALARY, one.entries.get(1).type);
         fix.clear();
         fix.put(Ledger.ALL + "in:acme ltd", "SALARY|Salary");
-        for (Entry e : Ledger.build(Arrays.asList(a, b), fix, NOW).entries) assertEquals(Type.SALARY, e.type);
+        for (Entry e : Ledger.build(Arrays.asList(a, b), "", fix, NOW).entries) assertEquals(Type.SALARY, e.type);
     }
 
     @Test public void pastedMessagesKeepTheirOwnDates() {
-        List<Message> m = Message.split("Rs.500 debited from A/c XX1 to VPA a@b on 14-12-26\n \nEMI of Rs.900 for your loan is due on 25-12-2026", NOW);
+        List<Message> m = Message.split("Rs.500 debited from A/c XX1 to VPA a@b on 14-12-26\n \nEMI of Rs.900 for your loan is due on 25-12-2026", "", NOW);
         assertEquals(2, m.size());
         assertEquals(Dates.day(2026, 12, 14) + 12 * 60 * MIN, m.get(0).time);
         assertEquals(NOW, m.get(1).time);
     }
 
-    @Test public void everySampleIsRead() {
-        List<Message> samples = Samples.messages(NOW);
-        List<String> missed = new ArrayList<>();
-        for (Message m : samples) if (Parser.parse(m) == null) missed.add(m.body);
-        assertEquals(Collections.emptyList(), missed);
-        assertTrue(samples.size() > 60);
+    @Test public void everySampleIsReadInEveryCurrency() {
+        for (String code : Currencies.CODES) {
+            List<Message> samples = Samples.messages(NOW, code);
+            for (Message m : samples) {
+                Entry e = Parser.parse(m, code);
+                assertTrue(code + " not read: " + m.body, e != null);
+                assertEquals(m.body, code, e.currency);
+            }
+            Ledger l = Ledger.build(samples, code, Collections.<String, String>emptyMap(), NOW);
+            assertEquals(code, 2, l.accounts.size());
+            assertEquals(code, 2, l.upcoming.stream().filter(u -> u.emi).count());
+        }
     }
 }

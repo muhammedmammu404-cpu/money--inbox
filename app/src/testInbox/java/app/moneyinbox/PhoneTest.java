@@ -130,6 +130,21 @@ public class PhoneTest {
         assertTrue(a.isFinishing());
     }
 
+    @Test public void startsWithTheCountrysCurrencyAndKeepsTheOneChosen() {
+        Shadows.shadowOf(app.getSystemService(android.telephony.TelephonyManager.class)).setSimCountryIso("sa");
+        Store store = new Store(app);
+        assertEquals("SAR", store.currency());
+        assertFalse(store.choseCurrency());
+        store.setCurrency("CAD");
+        store.setCurrency("not a currency");
+        assertEquals("CAD", new Store(app).currency());
+        assertTrue(store.choseCurrency());
+        assertEquals(1, store.add("Purchase of $20.00 at TIM HORTONS with card ending 1234"));
+        assertEquals("CAD", store.ledger().entries.get(0).currency);
+        store.setSample(true);
+        assertEquals("CAD", store.ledger().entries.get(0).currency);
+    }
+
     @Test public void correctionsAndSampleData() {
         allow(Manifest.permission.READ_SMS);
         Store store = new Store(app);

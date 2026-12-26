@@ -21,6 +21,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.window.OnBackInvokedDispatcher;
+import app.moneyinbox.core.Currencies;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONException;
@@ -171,6 +172,7 @@ public final class MainActivity extends Activity {
             return new JSONObject().put("name", getString(R.string.app_name)).put("version", BuildConfig.VERSION_NAME)
                     .put("now", System.currentTimeMillis()).put("canRead", BuildConfig.READS_SMS).put("granted", store.canReadSms())
                     .put("hidden", store.hidden()).put("lock", store.lock()).put("sample", store.sample()).put("added", !store.added().isEmpty())
+                    .put("home", store.currency()).put("chosen", store.choseCurrency()).put("codes", String.join(" ", Currencies.CODES))
                     .put("reminders", store.reminders() && Reminders.allowed(MainActivity.this)).toString();
         }
 
@@ -183,6 +185,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void askRead() { runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.READ_SMS}, ASK_SMS)); }
         @JavascriptInterface public void appSettings() { runOnUiThread(() -> openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)); }
         @JavascriptInterface public void setSample(boolean on) { store.setSample(on); }
+        @JavascriptInterface public void setCurrency(String code) { store.setCurrency(code); }
         @JavascriptInterface public void setHidden(boolean on) { store.setHidden(on); }
 
         @JavascriptInterface public void setLock(boolean on) {

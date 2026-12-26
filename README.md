@@ -1,18 +1,18 @@
 # Money Inbox
 
-A free Android app that reads bank messages and shows salary, spending, EMIs and bills in one place. It reads Indian and Gulf bank SMS, in English and Arabic. Everything stays on the phone: the app has no internet permission.
-
-There are two versions, built from the same code:
-
-- **Money Inbox** reads the SMS inbox. Google Play Protect can block it when it is installed from a link or a chat, so testers should get it through Google Play.
-- **Money Inbox Lite** has no SMS permission. People paste a bank message into it, or share one from their messages app.
+A free Android app that reads bank messages and shows salary, spending, EMIs and bills in one place. People choose their own currency from a world list. It has been tested on made-up messages in English and Arabic, with bank names for India and the Gulf built in. Everything stays on the phone: the app has no internet permission. See the [privacy policy](PRIVACY.md).
 
 ## Install
 
-Open this page on an Android phone (Android 7 or newer) and download one:
+The app asks for SMS access only after it is opened, and it works without it. Even so, Google Play Protect can block an app that is able to ask for SMS access when it is installed from a browser, a chat or a file manager. There are two ways around that which Google supports:
+
+- **Google Play**, as a test release. This is the way for testers.
+- **A computer**, for your own phone. Turn on USB debugging, connect the phone, and run `adb install -r MoneyInbox.apk` with Google's [platform tools](https://developer.android.com/tools/releases/platform-tools).
+
+Downloads, for Android 7 or newer:
 
 - [MoneyInbox.apk](https://github.com/muhammedmammu404-cpu/money--inbox/raw/main/MoneyInbox.apk)
-- [MoneyInboxLite.apk](https://github.com/muhammedmammu404-cpu/money--inbox/raw/main/MoneyInboxLite.apk)
+- [MoneyInboxLite.apk](https://github.com/muhammedmammu404-cpu/money--inbox/raw/main/MoneyInboxLite.apk), a version that can't read SMS. People paste or share messages into it.
 
 ## Where things are
 
@@ -23,7 +23,7 @@ Open this page on an Android phone (Android 7 or newer) and download one:
 
 ## Build
 
-    gradle :core:test :app:testInboxDebugUnitTest :app:assembleRelease
+    gradle :core:test :app:testInboxDebugUnitTest :app:assembleRelease :app:bundleInboxRelease
 
 Release files are signed when `SIGNING_STORE` and `SIGNING_PASSWORD` are set. The signing key is not in this repository. Updates must be signed with the same key, so don't lose it.
 

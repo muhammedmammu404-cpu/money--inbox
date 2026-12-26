@@ -1,12 +1,18 @@
 package app.moneyinbox.core;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Bank, currency and category names. */
 final class Names {
     private Names() {}
+
+    private static final Set<String> INDIAN = new HashSet<>(Arrays.asList("HDFC Bank", "ICICI Bank", "SBI", "Axis Bank", "Kotak Bank", "PNB", "Bank of Baroda",
+            "Canara Bank", "Federal Bank", "Yes Bank", "IDFC First Bank", "IndusInd Bank", "South Indian Bank", "Bajaj Finance", "Paytm"));
 
     /** Pattern for a sender ID or message text, then the bank's name. */
     private static final String[][] BANKS = {
@@ -49,26 +55,17 @@ final class Names {
     static String bank(String sender, String body) {
         for (String s : new String[] {sender, body})
             for (int i = 0; i < BANKS.length; i++) if (BANK_RE[i].matcher(s).find()) return BANKS[i][1];
-        return "";
+        // Any other bank in the world: the sender's name is the best one there is. Indian senders look like VM-ABCBNK-S.
+        String name = sender.replaceAll("(?i)^[a-z]{2}-(?=.{3})|-[a-z]$", "").trim();
+        return name.matches(".*\\p{L}.*") ? tidy(name) : "";
     }
+
+    static boolean isIndian(String bank) { return INDIAN.contains(bank); }
 
     static String category(String party, String text) {
         for (int i = 0; i < CATEGORIES.length; i++) if (CATEGORY_RE[i].matcher(party).find()) return CATEGORIES[i][0];
         if (Pattern.compile("bill payment|سداد فاتورة|مدفوعات", Pattern.CASE_INSENSITIVE).matcher(text).find()) return "Bills";
         return SENT.matcher(text).find() ? "Family and transfers" : "Other";
-    }
-
-    static String currency(String raw) {
-        String s = raw.toLowerCase(Locale.ROOT).replaceAll("[.\\s]", "");
-        switch (s) {
-            case "₹": case "rs": case "inr": return "INR";
-            case "sar": case "sr": case "رس": case "ريال": case "\u20c1": return "SAR";
-            case "aed": case "dh": case "dhs": case "دإ": return "AED";
-            case "$": case "us$": case "usd": return "USD";
-            case "€": return "EUR";
-            case "£": return "GBP";
-            default: return s.toUpperCase(Locale.ROOT);
-        }
     }
 
     /** "SWIGGY LTD" to "Swiggy Ltd"; leaves mixed-case names and payment addresses alone. */

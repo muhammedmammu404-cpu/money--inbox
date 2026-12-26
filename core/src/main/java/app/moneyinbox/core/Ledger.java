@@ -31,11 +31,11 @@ public final class Ledger {
         public String status;
     }
 
-    public static Ledger build(List<Message> messages, Map<String, String> corrections, long now) {
+    public static Ledger build(List<Message> messages, String home, Map<String, String> corrections, long now) {
         Ledger l = new Ledger();
         List<Entry> all = new ArrayList<>();
         for (Message m : messages) {
-            Entry e = Parser.parse(m);
+            Entry e = Parser.parse(m, home);
             if (e != null) all.add(e);
         }
         Collections.sort(all, (a, b) -> Long.compare(a.time, b.time));

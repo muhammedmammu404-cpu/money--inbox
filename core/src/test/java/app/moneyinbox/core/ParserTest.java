@@ -97,6 +97,47 @@ public class ParserTest {
         assertEquals(-1, parse("", "Your SBI Card XX3321: Total due Rs.4,310, due on 25-12-2026. Maintain balance").balance);
     }
 
+    private static Entry at(String home, String sender, String body, Type type, String cur, double amount, String party) {
+        Entry e = Parser.parse(new Message(sender, body, NOW), home);
+        assertNotNull("not read: " + body, e);
+        assertEquals(body, type, e.type);
+        assertEquals(body, cur, e.currency);
+        assertEquals(body, Math.round(amount * 1000), e.amount);
+        if (party != null) assertEquals(body, party, e.party);
+        return e;
+    }
+
+    @Test public void banksAroundTheWorld() {
+        assertEquals("Chase", at("USD", "CHASE", "You made a $45.10 transaction with AMAZON on Dec 14, 2026 with card ending 1234", Type.EXPENSE, "USD", 45.1, "Amazon").bank);
+        at("CAD", "", "Purchase of $20.00 at TIM HORTONS with card ending 1234", Type.EXPENSE, "CAD", 20, "Tim Hortons");
+        at("EUR", "", "1.234,56 € paid to IKEA with card *1234", Type.EXPENSE, "EUR", 1234.56, "IKEA");
+        at("EUR", "", "Card *1234: 12,50 EUR spent at LIDL", Type.EXPENSE, "EUR", 12.5, "Lidl");
+        at("GBP", "", "£9.99 was paid to NETFLIX from your account ending 1234", Type.EXPENSE, "GBP", 9.99, "Netflix");
+        Entry e = at("KES", "MPESA", "TLE1ABC Confirmed. Ksh1,500.00 sent to JANE DOE on 14/12/26. New M-PESA balance is Ksh2,300.00.", Type.EXPENSE, "KES", 1500, "Jane Doe");
+        assertEquals("Mpesa", e.bank);
+        at("NGN", "", "Acct:***123 Amt:NGN5,000.00 DR Desc: POS Avail Bal: NGN12,000.00", Type.EXPENSE, "NGN", 5000, null);
+        at("PKR", "", "Rs. 2,500 debited from a/c **1234 at IMTIAZ STORE", Type.EXPENSE, "PKR", 2500, "Imtiaz Store");
+        at("PKR", "HDFCBK", "Rs. 2,500 debited from a/c **1234 to VPA a@b", Type.EXPENSE, "INR", 2500, null);
+        at("SAR", "SBIUPI", "Dear UPI user A/C X1234 debited by 250.0 on date 14Dec26 trf to RAMESH Refno 634512345678 -SBI", Type.EXPENSE, "INR", 250, "Ramesh");
+        at("IDR", "", "Rp50.000 paid to GOJEK from account *1234", Type.EXPENSE, "IDR", 50000, "Gojek");
+        at("ZAR", "", "R150.00 paid from account *1234 at CHECKERS", Type.EXPENSE, "ZAR", 150, "Checkers");
+        at("JPY", "", "¥1,200 spent at LAWSON on card *1234", Type.EXPENSE, "JPY", 1200, "Lawson");
+        assertEquals(Dates.day(2027, 1, 5), at("USD", "", "Your loan installment of $300.00 is due on 01/05/2027", Type.EMI_DUE, "USD", 300, null).dueDate);
+        assertEquals(Dates.day(2026, 12, 25), Dates.first("12/25/2026", NOW, false));
+        at("USD", "", "Refund of $49.00 from AMAZON credited to card *4471", Type.REFUND, "USD", 49, "Amazon");
+        assertNull(Parser.parse(new Message("", "ALL 500 seats at the sale are paid", NOW), "USD"));
+    }
+
+    @Test public void waysToWriteNumbers() {
+        assertEquals(1234560, Currencies.thousandths("1,234.56", "USD"));
+        assertEquals(1234560, Currencies.thousandths("1.234,56", "EUR"));
+        assertEquals(1234560, Currencies.thousandths("1 234,56", "EUR"));
+        assertEquals(100000000, Currencies.thousandths("1,00,000", "INR"));
+        assertEquals(50000000, Currencies.thousandths("50.000", "VND"));
+        assertEquals(12750, Currencies.thousandths("12.750", "KWD"));
+        assertEquals(1234567000, Currencies.thousandths("1'234'567", "CHF"));
+    }
+
     @Test public void ignoresNoise() {
         skip("123456 is your OTP for txn of Rs.500 at AMAZON on card XX1234. Do not share with anyone.");
         skip("رمز التحقق 4455 لعملية شراء بمبلغ 150 ريال");

@@ -10,49 +10,63 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Made-up messages, so that a tester can look around before letting the app read their own. */
+/** Made-up messages in the person's own currency, so that a tester can look around before letting the app read their own. */
 public final class Samples {
     private Samples() {}
 
-    /** Months back, day of month, sender, text. {12.50} is an amount that varies by month, {d} is the message's own date; {n} is five days later. */
+    /**
+     * Day of the month, sender, text. {12.50} is an amount, {~12.50} is one that varies by month, {d} is the message's own
+     * date and {n} is five days later. Amounts are in riyals, and SCALE turns them into believable ones elsewhere.
+     */
     private static final Object[][] MONTHLY = {
-        {1, "SNB-AlAhli", "Salary deposit\nAmount: SAR 6500.00\nTo: *4471\nFrom: GULF TRADING CO\nBalance: SAR 7,215.40\n{d}"},
-        {1, "AlRajhiBank", "Local Transfer\nAmount: SR 900.00\nTo: ABDULLAH RENT\nFrom: 4471\n{d}"},
-        {2, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {214.35}\nAt:LULU HYPERMARKET\n{d}"},
-        {3, "SNB-AlAhli", "شراء عبر نقاط البيع\nبطاقة: *1122\nمبلغ: SAR {57.50}\nلدى: AL BAIK\nفي: {d}"},
-        {4, "AlRajhiBank", "Online Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {38.50}\nAt:Keeta\n{d}"},
-        {5, "AlRajhiBank", "Bill Payment\nAmount: SR {115.00}\nBiller: STC\nFrom: 4471\n{d}"},
-        {6, "AlRajhiBank", "Your loan instalment of SAR 1,150.00 has been debited from account *4471 on {d}. Al Rajhi Bank car loan"},
-        {7, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {60.00}\nAt:ALDREES PETROL\n{d}"},
-        {8, "AlRajhiBank", "Outgoing transfer via Western Union\nAmount: SR 1200.00\nTo: FAMILY\nFrom: 4471\n{d}"},
-        {9, "VM-HDFCBK-S", "Rs.52000.00 credited to HDFC Bank A/c XX8890 on {d} by a/c linked to VPA family@okhdfcbank (UPI Ref No 61{m}4455{m}01)"},
-        {10, "AX-BAJAJF-S", "Reminder: your Bajaj Finance EMI of Rs.8,450 for loan ending 7712 is due on {n}. Please keep enough balance in your account."},
-        {11, "AlRajhiBank", "Online Purchase\nBy:1234;mada\nFrom:4471\nAmount:SAR {27.00}\nAt:UBR* PENDING.UBER.COM\n{d}"},
-        {12, "VM-HDFCBK-S", "Sent Rs.{1840.00}\nFrom HDFC Bank A/C *8890\nTo KSEB ELECTRICITY\nOn {d}\nRef 62{m}7781{m}22"},
-        {15, "VM-HDFCBK-S", "UPDATE: INR 8,450.00 debited from HDFC Bank XX8890 on {d}. Info: ACH D- BAJAJ FINANCE LTD-7712. Avl bal:INR 31,204.00"},
-        {16, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {182.10}\nAt:PANDA SUPERMARKET\n{d}"},
-        {17, "VM-HDFCBK-S", "Sent Rs.{640.00}\nFrom HDFC Bank A/C *8890\nTo APOLLO PHARMACY\nOn {d}\nRef 63{m}9012{m}33"},
-        {18, "AlRajhiBank", "Online Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {149.00}\nAt:AMAZON SA\n{d}"},
-        {19, "SNB-AlAhli", "سحب نقدي\nبطاقة: *1122\nمبلغ: SAR {300.00}\nصراف: الدمام\nفي: {d}"},
-        {20, "VM-SBICRD-S", "Your SBI Card XX3321 statement is ready. Total due Rs.4,310.00, minimum due Rs.215.00, due on {n}."},
-        {21, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {24.00}\nAt:COFFEE HOUSE\n{d}\nBalance:SR 2,909.05"},
-        {23, "VM-HDFCBK-S", "Payment of Rs.4310.00 towards your SBI credit card debited from A/c XX8890 on {d}. Ref 64{m}3310{m}44. Avl bal Rs.26,254.00"},
-        {23, "AlRajhiBank", "Refund\nAmount: SR 49.00\nFrom: AMAZON SA\nTo: 4471\n{d}"},
-        {24, "AlRajhiBank", "PoS Purchase\nBy:1234;mada\nFrom:4471\nAmount:SR {96.75}\nAt:NAHDI PHARMACY\n{d}\nBalance:SR 2,861.30"},
+        {1, "City Bank", "Salary of {6500} credited to account *4471 from NORTHWIND LTD on {d}. Balance: {7215.40}"},
+        {1, "City Bank", "{900} debited from account *4471 on {d}. Payment to MAPLE HOUSE RENT"},
+        {2, "City Bank", "{~214.35} spent at FRESH SUPERMARKET with card *4471 on {d}"},
+        {3, "City Bank", "{~57.50} spent at CORNER RESTAURANT with card *4471 on {d}"},
+        {5, "City Bank", "Bill payment of {~115} paid to CITY TELECOM from account *4471 on {d}"},
+        {6, "City Bank", "Your car loan instalment of {1150} has been debited from account *4471 on {d}"},
+        {7, "City Bank", "{~60} spent at METRO FUEL with card *4471 on {d}"},
+        {8, "Union Savings", "You received {1400} from ALEX MORGAN in account *8890 on {d}"},
+        {9, "City Bank", "{~38.50} spent at PIZZA PLACE with card *4471 on {d}"},
+        {10, "Union Savings", "Reminder: your home loan instalment of {420} is due on {n}. Please keep enough in account *8890"},
+        {11, "City Bank", "{~27} spent at UBER with card *4471 on {d}"},
+        {12, "Union Savings", "{~84} paid to CITY ELECTRICITY from account *8890 on {d}"},
+        {15, "Union Savings", "Your home loan instalment of {420} has been debited from account *8890 on {d}. Balance: {1562.75}"},
+        {16, "City Bank", "{~182.10} spent at FRESH SUPERMARKET with card *4471 on {d}"},
+        {18, "City Bank", "{~149} spent at AMAZON with card *4471 on {d}"},
+        {19, "City Bank", "{~300} withdrawn at ATM with card *4471 on {d}"},
+        {21, "City Bank", "{~24} spent at COFFEE HOUSE with card *4471 on {d}"},
+        {22, "City Bank", "Refund of {49} from AMAZON credited to card *4471 on {d}"},
+        {24, "City Bank", "{~96.75} spent at GREEN PHARMACY with card *4471 on {d}. Balance: {2861.30}"},
+        {26, "City Bank", "{~45} spent at NETFLIX with card *4471 on {d}"},
     };
-
+    /** Roughly how many of a currency stand in for one riyal in a sample. One that isn't here uses 1. */
+    private static final String SCALE = "USD=.5 EUR=.5 GBP=.4 CHF=.6 CAD=.6 AUD=.7 NZD=.7 SGD=.6 KWD=.1 BHD=.1 OMR=.1 JOD=.2 INR=8 PKR=30 LKR=40 NPR=15 BDT=15 "
+            + "JPY=50 KRW=500 CNY=1 TWD=6 PHP=8 THB=5 IDR=2000 VND=4000 NGN=100 KES=15 UGX=500 TZS=400 EGP=5 TRY=8 RUB=15 HUF=70 IQD=300 IRR=20000 LBP=20000 "
+            + "ARS=200 CLP=150 COP=700 PYG=1500 CRC=100 KZT=80 UZS=2000 AMD=80 MMK=400 KHR=800 LAK=4000 MNT=600 XAF=100 XOF=100 CDF=500 RWF=300 BIF=600 GNF=2000 "
+            + "MGA=900 MWK=300 SYP=2000 YER=60 AFN=15 DZD=25 ISK=60 JMD=30 SLE=5 SOS=100 SSP=500 STN=5 LRD=40 AOA=150 VES=20 CUP=20 HTG=25";
     /** How much everyday spending differs in each month, this month first. */
     private static final double[] CHANGE = {1, 1.32, 0.9, 1.12, 0.74, 1.05};
-    private static final Pattern VARIES = Pattern.compile("\\{(\\d+\\.\\d\\d)\\}");
+    private static final Pattern AMOUNT = Pattern.compile("\\{(~?)(\\d+(?:\\.\\d+)?)\\}");
 
-    private static String vary(String text, double by) {
-        Matcher m = VARIES.matcher(text);
+    static double scale(String code) {
+        Matcher m = Pattern.compile("\\b" + code + "=([\\d.]+)").matcher(SCALE);
+        return m.find() ? Double.parseDouble(m.group(1)) : 1;
+    }
+
+    private static String fill(String text, double change, String code) {
+        double scale = scale(code);
+        Matcher m = AMOUNT.matcher(text);
         StringBuffer out = new StringBuffer();
-        while (m.find()) m.appendReplacement(out, String.format(Locale.ROOT, "%.2f", Double.parseDouble(m.group(1)) * by));
+        while (m.find()) {
+            double n = Double.parseDouble(m.group(2)) * scale * (m.group(1).isEmpty() ? 1 : change);
+            String form = scale >= 5 ? "%,.0f" : Currencies.threeDecimals(code) ? "%,.3f" : "%,.2f";
+            m.appendReplacement(out, code + " " + String.format(Locale.ROOT, form, n));
+        }
         return m.appendTail(out).toString();
     }
 
-    public static List<Message> messages(long now) {
+    public static List<Message> messages(long now, String code) {
         List<Message> out = new ArrayList<>();
         for (int back = CHANGE.length - 1; back >= 0; back--) {
             for (Object[] row : MONTHLY) {
@@ -66,18 +80,20 @@ public final class Samples {
                 if (c.getTimeInMillis() > now) continue;
                 Calendar next = (Calendar) c.clone();
                 next.add(Calendar.DAY_OF_MONTH, 5);
-                String month = String.format(Locale.ROOT, "%02d", c.get(Calendar.MONTH) + 1);
-                out.add(new Message((String) row[1], vary((String) row[2], CHANGE[back]).replace("{d}", date(c.getTime()))
-                        .replace("{n}", date(next.getTime())).replace("{m}", month), c.getTimeInMillis()));
+                out.add(new Message((String) row[1], fill((String) row[2], CHANGE[back], code).replace("{d}", date(c.getTime()))
+                        .replace("{n}", date(next.getTime())), c.getTimeInMillis()));
             }
         }
         return out;
     }
 
-    private static String date(Date d) { return new SimpleDateFormat("dd-MM-yyyy", Locale.ROOT).format(d); }
+    private static String date(Date d) { return new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(d); }
 
+    /** Prints what the web preview needs. */
     public static void main(String[] args) {
-        long now = args.length > 0 ? Long.parseLong(args[0]) : System.currentTimeMillis();
-        System.out.println(Ledger.build(messages(now), Collections.<String, String>emptyMap(), now).toJson());
+        long now = System.currentTimeMillis();
+        StringBuilder b = new StringBuilder("{\"codes\":" + Ledger.q(String.join(" ", Currencies.CODES)) + ",\"scale\":{");
+        for (String code : Currencies.CODES) b.append(b.charAt(b.length() - 1) == '{' ? "" : ",").append(Ledger.q(code)).append(':').append(scale(code));
+        System.out.println(b + "},\"ledger\":" + Ledger.build(messages(now, "SAR"), "SAR", Collections.<String, String>emptyMap(), now).toJson() + "}");
     }
 }

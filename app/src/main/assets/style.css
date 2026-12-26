@@ -22,7 +22,7 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:32px}
 .bar{display:flex;align-items:center;gap:4px;min-height:64px;padding:8px 8px 8px 16px;position:sticky;top:0;z-index:2;background:var(--bg)}.bar h1{flex:1;font-size:clamp(20px,6.2vw,24px)}.bar.back{padding-inline-start:4px}
 .ico{width:48px;height:48px;display:grid;place-items:center;border-radius:24px;flex:none}.ico:disabled{opacity:.3}
 button:active:not(:disabled){background-color:var(--press)}
-.seg{display:flex;background:var(--greybg);border-radius:20px;padding:4px}.seg button{min-height:36px;min-width:50px;padding:0 8px;text-align:center;font-weight:600;font-size:14px;border-radius:16px;color:var(--mut)}.seg [aria-pressed=true]{background:var(--card);color:var(--ink)}
+.cur{display:flex;align-items:center;gap:4px;min-height:44px;padding:0 10px 0 16px;border-radius:22px;background:var(--greybg);font-weight:600;font-size:15px}.cur svg{width:18px;height:18px}#c-list{min-height:60vh;margin:0 -16px}#c-list .dot{font-size:13px;font-weight:700}
 .month{display:flex;align-items:center;justify-content:space-between;margin:0 8px 4px;font-weight:600}
 /* cards and lists */
 .card{background:var(--card);border-radius:20px;margin:0 16px;padding:4px 0;overflow:hidden}.pad{padding:18px 16px}
