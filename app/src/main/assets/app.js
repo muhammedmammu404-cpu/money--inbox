@@ -84,6 +84,7 @@ function upcomingRow(u) {
   const tone = u.status === 'overdue' ? 'late' : u.status === 'check' || n <= 3 ? 'soon' : '';
   return `<div class="row">${dot(u.emi ? 'EMI' : 'Bills')}<span><b>${esc(u.name)}</b><span class="tag ${tone}">${icon(tone ? 'warn' : 'clock')}${text}</span></span><span class="end"><span class="amt">${money(u.amt, u.cur)}</span><br><span class="sm mut">${fmt(u.due, {day: 'numeric', month: 'short'})}</span></span></div>`;
 }
+const accRow = a => `<div class="row"><span class="dot blue" aria-hidden="true">${esc(initials(a.bank))}</span><span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut num">•••• ${esc(a.acct)}</span></span><span class="end"><span class="amt">${money(a.bal, a.cur)}</span><br><span class="sm mut">on ${fmt(a.time, {day: 'numeric', month: 'short'})}</span></span></div>`;
 function txRow(e, dated) {
   const plus = isIn(e) || e.type === 'REFUND', off = isDue(e) || e.type === 'IGNORED' || e.type === 'TRANSFER';
   const label = isDue(e) ? 'Payment reminder' : e.type === 'IGNORED' ? 'Ignored' : e.type === 'TRANSFER' ? 'Transfer, not counted' : e.cat;
@@ -107,18 +108,17 @@ const views = {
 
   home() {
     const t = totals(month), left = t.in - t.emi - t.spent, whole = Math.max(t.in, t.emi + t.spent) || 1;
-    const soon = data.upcoming.filter(u => days(u.due) <= 35).slice(0, 3), accs = data.accounts || [];
-    const recent = t.list.filter(e => !isDue(e) && e.type !== 'IGNORED').slice(0, 5), top3 = byAmount(t.cats).slice(0, 3);
+    const soon = data.upcoming.filter(u => days(u.due) <= 35).slice(0, 2), accs = data.accounts || [];
+    const any = t.list.some(e => !isDue(e) && e.type !== 'IGNORED');
     const lead = !t.in ? 'Paid out this month' : left >= 0 ? 'Left to spend' : 'Spent more than came in';
     return bar(esc(state.name)) + sampleNote() + monthBar() + `<section class="hero"><div class="lead"><span>${lead}</span><button class="ico" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></div>
       <p class="num big"><small>${esc(sign(cur))}</small>${state.hidden ? '••••' : num(Math.abs(t.in ? left : t.emi + t.spent), cur, true)}</p>
       <div class="split" aria-hidden="true"><i style="flex:${t.spent / whole};background:#fff" ${t.spent ? '' : 'hidden'}></i><i style="flex:${t.emi / whole};background:#ffc24a" ${t.emi ? '' : 'hidden'}></i><i style="flex:${Math.max(0, left) / whole};background:rgba(255,255,255,.25)" ${left > 0 ? '' : 'hidden'}></i></div>
       <div class="keys"><p><span style="--c:#fff">Spent</span><b class="num">${money(t.spent, cur, true)}</b></p><p><span style="--c:#ffc24a">EMIs</span><b class="num">${money(t.emi, cur, true)}</b></p><p><span class="bare">Money in</span><b class="num">${money(t.in, cur, true)}</b></p></div></section>
       <div class="quick"><button data-do="paste">${dot('add')}Add</button><button data-do="goto" data-v="in">${dot('in', '')}Income</button><button data-do="goto" data-v="spend">${dot('Shopping', '')}Spending</button><button data-do="feedback" data-v="">${dot('help')}Feedback</button></div>`
-      + (accs.length ? head('Accounts') + card(accs.map(a => `<div class="row"><span class="dot blue" aria-hidden="true">${esc(initials(a.bank))}</span><span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut num">•••• ${esc(a.acct)}</span></span><span class="end"><span class="amt">${money(a.bal, a.cur)}</span><br><span class="sm mut">on ${fmt(a.time, {day: 'numeric', month: 'short'})}</span></span></div>`).join('')) : '')
-      + (recent.length ? head(month === 0 ? 'Recent activity' : 'Activity', '<button data-tab="activity">See all</button>') + card(recent.map(e => txRow(e, true)).join('')) : nothing('inbox', 'Nothing in this month', 'No payments in ' + esc(cur || 'any currency') + ' were found in your bank messages.'))
-      + (month === 0 && soon.length ? head('Coming up', '<button data-tab="emis">See all</button>') + card(soon.map(upcomingRow).join('')) : '')
-      + (top3.length ? head('Top spending', '<button data-tab="insights">Insights</button>') + card(top3.map(([c, a]) => catRow(c, a, top3[0][1])).join('')) : '');
+      + (any ? '' : nothing('inbox', 'Nothing in this month', 'No payments in ' + esc(cur || 'any currency') + ' were found in your bank messages.'))
+      + (accs.length ? head('Accounts', accs.length > 3 ? '<button data-do="accounts">See all</button>' : '') + card(accs.slice(0, 3).map(accRow).join('')) : '')
+      + (month === 0 && soon.length ? head('Coming up', '<button data-tab="emis">See all</button>') + card(soon.map(upcomingRow).join('')) : '');
   },
 
   activity() {
@@ -211,6 +211,7 @@ const actions = {
   sample: () => { app.setSample(!state.sample); tab = 'home'; month = 0; reload(); render(); },
   useMine: () => { app.setSample(false); state = JSON.parse(app.state()); tab = 'home'; if (state.canRead && !state.granted) app.askRead(); reload(); render(); },
   pick: v => { month = +v; render(true); },
+  accounts: () => sheet(`<h2>Accounts</h2><div style="margin:8px -16px 0">${data.accounts.map(accRow).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
   leave: () => { tab = 'home'; render(); },
   hide: () => { app.setHidden(!state.hidden); state = JSON.parse(app.state()); render(true); },
   lock: () => app.setLock(!state.lock),
