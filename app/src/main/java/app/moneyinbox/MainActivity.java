@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "Android");
         View root = getWindow().getDecorView().findViewById(android.R.id.content);
-        root.setBackgroundColor(getColor(R.color.brand));
+        root.setBackgroundColor(getColor(R.color.page));
         setContentView(web);
         secure();
         if (Build.VERSION.SDK_INT >= 30) {

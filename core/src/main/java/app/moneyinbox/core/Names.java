@@ -1,6 +1,7 @@
 package app.moneyinbox.core;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Bank, currency and category names. */
@@ -34,6 +35,9 @@ final class Names {
     };
     private static final Pattern[] BANK_RE = compile(BANKS, 0);
     private static final Pattern[] CATEGORY_RE = compile(CATEGORIES, 1);
+    /** Card alerts write it as "UBR* PENDING.UBER.COM" and in other ways. */
+    private static final Pattern UBER = Pattern.compile("\\buber\\b|^ubr\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SHORT = Pattern.compile("\\b(?:Stc|Kseb|Kfc|Sa|Ae|Uae|Ksa|Atm|Lic|Ikea|Sbi|Hdfc|Icici|Llc|Wll|Irctc|Bsnl)\\b");
     private static final Pattern SENT = Pattern.compile("@|\\btransfer|\\bsent\\b|\\btrf\\b|حوالة", Pattern.CASE_INSENSITIVE);
 
     private static Pattern[] compile(String[][] rows, int column) {
@@ -71,6 +75,7 @@ final class Names {
     static String tidy(String s) {
         s = s.trim().replaceAll("\\s+", " ").replaceAll("[\\s*:;,/-]+$", "");
         if (s.contains("@")) return s;
+        if (UBER.matcher(s).find()) return "Uber";
         if (!s.equals(s.toUpperCase(Locale.ROOT)) && !s.equals(s.toLowerCase(Locale.ROOT))) return s;
         StringBuilder b = new StringBuilder();
         boolean start = true;
@@ -78,6 +83,9 @@ final class Names {
             b.append(start ? Character.toUpperCase(c) : c);
             start = !Character.isLetterOrDigit(c) && c != '\'';
         }
-        return b.toString();
+        Matcher m = SHORT.matcher(b);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) m.appendReplacement(out, m.group().toUpperCase(Locale.ROOT));
+        return m.appendTail(out).toString();
     }
 }

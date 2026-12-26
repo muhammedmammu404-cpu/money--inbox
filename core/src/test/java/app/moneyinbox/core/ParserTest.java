@@ -64,7 +64,7 @@ public class ParserTest {
     @Test public void saudiEnglish() {
         Entry e = check("Online Purchase\nBy:1234;mada\nFrom:5678\nAmount:SR 38.50\nAt:Keeta\n14/12/26 17:34", Type.EXPENSE, "SAR", 38.5, "Keeta");
         assertEquals("Food", e.category);
-        assertEquals("Travel", check("Online Purchase\nBy:1234;mada\nFrom:5678\nAmount:SAR 27.00\nAt:UBR* PENDING.UBER.COM\nDate:14/12/26 09:23", Type.EXPENSE, "SAR", 27, null).category);
+        assertEquals("Travel", check("Online Purchase\nBy:1234;mada\nFrom:5678\nAmount:SAR 27.00\nAt:UBR* PENDING.UBER.COM\nDate:14/12/26 09:23", Type.EXPENSE, "SAR", 27, "Uber").category);
         check("Salary deposit\nAmount: SAR 6500.00\nTo: *4471\nFrom: GULF TRADING CO\n01-12-2026", Type.SALARY, "SAR", 6500, "Gulf Trading Co");
         check("Local Transfer\nAmount: SR 900.00\nTo: ABDULLAH\nFrom: 4471\nOutgoing transfer", Type.EXPENSE, "SAR", 900, "Abdullah");
         check("Incoming transfer\nAmount: SAR 250.00\nFrom: KHALID\nTo: 4471", Type.INCOME, "SAR", 250, "Khalid");
