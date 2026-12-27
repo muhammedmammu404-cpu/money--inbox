@@ -8,7 +8,7 @@ const CATS = ['Food', 'Groceries', 'Fuel', 'Travel', 'Phone and internet', 'Bill
 // Payments that repeat because people have to make them. They aren't worth pointing out.
 const NEEDS = ['Groceries', 'Fuel', 'Phone and internet', 'Bills', 'Rent', 'Health', 'Insurance', 'Savings and investments', 'Family and transfers', 'Cash'];
 const PUT = 'Savings and investments';
-const FILTERS = {all: 'All', in: 'Money in', spend: 'Spending', emi: 'EMIs', move: 'Transfers'};
+const FILTERS = {spend: 'Spending', emi: 'EMIs', in: 'Money in', move: 'Transfers', all: 'All'};
 const CASH_CATS = CATS.filter(c => c !== 'Cash');
 const isIn = e => e.type === 'SALARY' || e.type === 'INCOME', isDue = e => e.type === 'EMI_DUE' || e.type === 'BILL_DUE';
 
@@ -87,7 +87,8 @@ function curRows(q, mine) {
   return group('In your messages', found.filter(hit)) + group('All currencies', rest) || '<p class="mut" style="padding:24px 16px">No currency found. Try its name or its three-letter code.</p>';
 }
 const gear = () => `<button class="ico" data-tab="settings" aria-label="Settings">${icon('gear')}</button>`;
-const bar = (title, more = curButton()) => `<header class="bar"><h1>${title}</h1>${more}${gear()}</header>`;
+const bar = (title, more = '') => `<header class="bar"><h1>${title}</h1>${more}${gear()}</header>`;
+const backBar = title => `<header class="bar back"><button class="ico" data-do="up" aria-label="Back">${icon('back')}</button><h1>${title}</h1></header>`;
 const sampleNote = () => state.sample ? `<div class="note"><span>Sample data, not real money</span><button data-do="${state.preview ? 'about' : 'useMine'}">${state.preview ? 'About' : 'Use mine'}</button></div>` : '';
 /** Buttons for the other currencies that do have payments. */
 const others = () => currencies().filter(c => c !== cur).slice(0, 3).map(c => `<div style="padding:0 16px"><button class="btn" data-do="cur" data-v="${esc(c)}">Show ${esc(curName(c))}</button></div>`).join('');
@@ -222,9 +223,10 @@ const views = {
     ${state.canRead ? '<p class="sm mut" style="margin-bottom:8px">If you allow it, the app looks through the last 12 months of SMS on this phone to find bank messages. Nothing is read before you say yes.</p><button class="btn go" data-do="askRead">Allow bank messages</button><button class="btn txt" data-do="paste">Add messages myself</button>' : '<p class="sm mut" style="margin-bottom:8px">This app can’t open your messages. It sees only what you paste or share into it.</p><button class="btn go" data-do="paste">Add a bank message</button>'}
     <button class="btn txt" data-do="sample">Try it with sample data</button></div>`,
 
-  home: () => `<section class="stage${flat ? ' plain' : ''}">${bar(esc(state.name))}<div id="slot"></div><p class="hint"></p><button class="ico eye" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></section>${sampleNote().replace('class="note"', 'class="note low"')}
+  home: () => `<section class="stage${flat ? ' plain' : ''}">${bar(esc(state.name), curButton())}<div id="slot"></div><p class="hint"></p><button class="ico eye" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></section>${sampleNote().replace('class="note"', 'class="note low"')}
       <div class="tabs" role="group" aria-label="Cards and wallet"></div><div id="under"></div>`,
 
+  /** The list of payments. The Spending tab opens on it; other pages open it filtered, with a way back. */
   activity() {
     const q = query.trim().toLowerCase();
     const list = data.entries.concat(cashEntries()).sort((a, b) => b.time - a.time).filter(e => e.cur === cur && (!only || e.bank === only.bank && e.acct && (only.acct.endsWith(e.acct) || e.acct.endsWith(only.acct))) && (filter === 'all' || filter === 'in' && (isIn(e) || e.type === 'REFUND') || filter === 'spend' && (e.type === 'EXPENSE' || e.type === 'CASH') || filter === 'emi' && (e.type === 'EMI_PAID' || e.type === 'EMI_DUE') || filter === 'move' && e.type === 'TRANSFER')
@@ -236,25 +238,28 @@ const views = {
       out += txRow(e);
     }
     if (last) out += '</div>';
-    return `<header class="bar back"><button class="ico" data-do="up" aria-label="Back">${icon('back')}</button><h1>Payments</h1>${curButton()}</header>` + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
+    return (tab === 'spending' ? bar('Spending', `<button class="cur lead-ico" data-do="analysis">${icon('chart')}Analysis</button>`) : backBar('Payments')) + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
       <div class="chips" role="group" aria-label="Show">${cat || only ? `<button data-do="uncat" aria-pressed="true"><span>${only ? esc(only.bank + ' ' + only.acct) : esc(cat) + ', ' + fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
-      <div id="list">${out || nothing('search', 'Nothing found', 'Try another filter, search or currency.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
+      <div id="list">${out || nothing('search', 'Nothing found', currencies().length > 1 ? 'Try another filter or search. To see another currency, change it on Home.' : 'Try another filter or search.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
   },
 
-  spending() {
+  spending: () => views.activity(),
+
+  /** Where the money went, month by month. */
+  analysis() {
     const t = totals(month), before = totals(month - 1), first = data.entries.length ? data.entries[data.entries.length - 1].time : state.now;
     const months = [-5, -4, -3, -2, -1, 0].map(n => ({n, spent: totals(n).spent})), top = Math.max(...months.map(m => m.spent), 1);
     const full_ = months.filter(m => m.n < 0 && monthStart(m.n + 1) > first && m.spent), avg = full_.length > 1 ? full_.reduce((s, m) => s + m.spent, 0) / full_.length : 0;
     const cats = byAmount(t.cats), again = repeats(), diff = t.spent - before.spent;
     const seen = first < monthStart(month), pct = before.spent ? Math.round(Math.abs(diff) / before.spent * 100) : 0;
     const h = v => Math.max(v / top * 88, v ? 2 : 0) + '%';
-    return bar('Spending') + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
+    return backBar('Analysis') + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
       <p class="mut" style="min-height:1.4em">${seen && before.spent ? (pct ? `${pct}% ${diff > 0 ? 'more' : 'less'} than ${fmt(monthStart(month - 1), {month: 'long'})}${month === 0 ? ', and the month isn’t over' : ''}` : 'About the same as ' + fmt(monthStart(month - 1), {month: 'long'})) : ''}</p>
       <div class="cols" role="group" aria-label="Spending in each month. Choose a month to see it.">${months.map(m => `<button data-do="pick" data-v="${m.n}" aria-pressed="${m.n === month}" aria-label="${fmt(monthStart(m.n), {month: 'long'})}, ${money(m.spent, cur, true)}"><i style="--h:${h(m.spent)}"></i></button>`).join('')}${avg ? `<u style="--h:${h(avg)}"></u>` : ''}</div>
       <div class="mons" aria-hidden="true">${months.map(m => m.n === month ? `<b>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</b>` : `<span>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</span>`).join('')}</div>
       <p class="sm mut" style="margin-top:12px">Tap a month to see it.${avg ? ` The dashed line is your average full month, ${money(avg, cur, true)}.` : ''}</p></section>`
-      + `<div class="card trio">${[['Money in', t.in, 'in'], ['EMIs', t.emi, 'emi'], ['Payments', null, 'all']].map(([k, a, f]) => `<button data-do="goto" data-v="${f}"><span class="sm mut">${k}</span><b class="num">${a === null ? 'See all' : state.hidden || Math.max(t.in, t.emi) < 1e8 ? money(a, cur, true) : num(a, cur, true)}</b></button>`).join('')}</div>`
-      + (cats.length ? head('What you bought') + card(cats.map(([c, a]) => catRow(c, a, cats[0][1])).join('')) + (t.back ? `<p class="sm mut" style="margin:10px 20px 0">${money(t.back, cur)} in refunds is taken off the total above, not off a group.</p>` : '') : nothing('chart', 'No spending this month', 'Choose another month above.') + others())
+      + `<div class="card trio duo">${[['Money in', t.in, 'in'], ['EMIs', t.emi, 'emi']].map(([k, a, f]) => `<button data-do="goto" data-v="${f}"><span class="sm mut">${k}</span><b class="num">${state.hidden || Math.max(t.in, t.emi) < 1e8 ? money(a, cur, true) : num(a, cur, true)}</b></button>`).join('')}</div>`
+      + (cats.length ? head('What you bought') + card(cats.map(([c, a]) => catRow(c, a, cats[0][1])).join('')) + (t.back ? `<p class="sm mut" style="margin:10px 20px 0">${money(t.back, cur)} in refunds is taken off the total above, not off a group.</p>` : '') : nothing('chart', 'No spending this month', 'Choose another month above.'))
       + (t.put ? `<p class="sm mut" style="margin:10px 20px 0">${money(t.put, cur, true)} put into investments isn’t counted as spending.</p>` : '')
       + (month === 0 && again.length ? head('Payments that repeat') + `<p class="mut lead">They cost ${money(sum(again, () => true), cur, true)} a month. Do you still use them all?</p>` + card(again.slice(0, 6).map(x => `<button class="row" data-do="find" data-v="${esc(x.name)}">${dot(x.cat)}<span><b>${esc(x.name)}</b><span class="sm mut">${x.why}</span></span><span class="end"><span class="amt">${money(x.amt, cur)}</span><br><span class="sm mut">a month</span></span></button>`).join('')) : '');
   },
@@ -263,7 +268,7 @@ const views = {
     const list = coming(), emis = list.filter(u => u.emi), bills = list.filter(u => !u.emi), per = {};
     for (const u of emis) per[u.cur] = (per[u.cur] || 0) + u.amt;
     const past = data.entries.filter(e => e.type === 'EMI_PAID').slice(0, 6);
-    return bar('EMIs', '') + sampleNote()
+    return bar('EMIs') + sampleNote()
       + (emis.length ? `<section class="card pad"><p class="mut">EMIs each month</p>${Object.entries(per).map(([c, a]) => `<p class="num big" style="font-size:36px;margin-top:4px">${money(a, c, true)}</p>`).join('')}<p class="mut" style="margin-top:6px">${emis.length === 1 ? '1 loan' : emis.length + ' loans'}</p></section>` + emis.map(warning).join('') + head('Your loans') + card(emis.map(upcomingRow).join('')) : nothing('EMI', 'No EMIs found', 'When your bank sends an EMI or loan message, it shows here.'))
       + (bills.length ? head('Bills to pay') + card(bills.map(upcomingRow).join('')) : '')
       + head('Reminders') + card(setRow('reminders', 'bell', 'gold', 'Remind me before a due date', 'Three days before, and on the day', state.reminders))
@@ -366,14 +371,16 @@ function render(keep) {
   $('#nav').hidden = view === 'welcome' || view === 'settings';
   if (stage && stage.canvas.parentNode) stage.canvas.remove();
   main.innerHTML = !loaded && !start ? '<p class="bar" role="status">Reading your bank messages…</p><div class="bone" style="height:210px"></div><div class="bone" style="height:88px"></div><div class="bone" style="height:300px"></div>'
-    : view !== 'welcome' && view !== 'settings' && !data.entries.length ? bar(esc(state.name)) + `<div class="empty">${dot('inbox', 'blue')}<h2>No bank messages found</h2><p class="mut">${esc(state.name)} looked for messages about payments, salary and EMIs and found none it could read. If your bank does send them, please tell us what they look like.</p><button class="btn go" data-do="paste">Add a message</button><button class="btn txt" data-do="feedback" data-v="">Tell us</button></div>`
+    : view !== 'welcome' && view !== 'settings' && !data.entries.length ? bar(esc(state.name), view === 'home' ? curButton() : '') + `<div class="empty">${dot('inbox', 'blue')}<h2>No bank messages found</h2><p class="mut">${esc(state.name)} looked for messages about payments, salary and EMIs and found none it could read. If your bank does send them, please tell us what they look like.</p><button class="btn go" data-do="paste">Add a message</button><button class="btn txt" data-do="feedback" data-v="">Tell us</button></div>`
     : views[view]();
   if ($('#slot')) { show3d(); under(); }
   main.classList.toggle('new', drawn !== view + loaded);
   drawn = view + loaded;
   main.scrollTop = keep ? y : 0;
-  for (const b of document.querySelectorAll('#nav button')) b.dataset.tab === (tab === 'activity' ? 'spending' : tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  for (const b of document.querySelectorAll('#nav button')) b.dataset.tab === (tab === 'activity' || tab === 'analysis' ? 'spending' : tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
+/** Goes to a page and forgets the last search and filter there. */
+function goTo(page) { tab = page; cat = ''; only = null; query = ''; filter = page === 'spending' ? 'spend' : 'all'; shown = 100; render(); }
 function reload() { state = JSON.parse(app.state()); app.load(); }
 
 function sheet(html) { const d = $('#sheet'); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; }
@@ -404,7 +411,8 @@ const actions = {
   filter: v => { filter = v; shown = 100; render(); },
   cat: v => { only = null; from = tab; tab = 'activity'; filter = 'all'; query = ''; cat = v; shown = 100; render(); },
   uncat: () => { cat = ''; only = null; render(); },
-  up: () => { cat = ''; only = null; query = ''; tab = from; render(); },
+  analysis: () => { tab = 'analysis'; render(); },
+  up: () => { goTo(tab === 'analysis' ? 'spending' : from); },
   find: v => { from = tab; tab = 'activity'; cat = ''; only = null; filter = 'all'; query = v; shown = 100; render(); },
   bank: v => { from = tab; tab = 'activity'; cat = ''; query = ''; filter = 'all'; only = banks().find(a => a.key === v) || null; shown = 100; render(); },
   more: () => { shown += 100; render(true); },
@@ -486,7 +494,7 @@ const actions = {
   paste: () => sheet(`<h2>Add bank messages</h2><label>Paste one or more, with an empty line between them<textarea id="p-text" dir="auto"></textarea></label><button class="btn go" data-do="add">Add</button><button class="btn txt" data-do="close">Cancel</button>`),
   add() {
     const n = app.addText($('#p-text').value);
-    if (n > 0) { if (state.sample) app.setSample(false); from = 'home'; tab = 'activity'; cur = ''; close(); reload(); snack(n === 1 ? '1 payment added' : `${n} payments added`); }
+    if (n > 0) { if (state.sample) app.setSample(false); tab = 'home'; actions.goto('all'); cur = ''; close(); reload(); snack(n === 1 ? '1 payment added' : `${n} payments added`); }
     else notice('No payment found', state.preview ? 'Adding messages works only in the Android app.' : state.name + ' couldn’t read a payment in that text. OTPs, offers and failed payments are skipped on purpose.');
   },
   feedback(id) {
@@ -502,7 +510,7 @@ const actions = {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b) { if (ev.target === $('#sheet')) close(); return; }
-  if (b.dataset.tab) { tab = b.dataset.tab; cat = ''; only = null; query = ''; filter = 'all'; shown = 100; render(); }
+  if (b.dataset.tab) goTo(b.dataset.tab);
   else if (b.dataset.do) actions[b.dataset.do](b.dataset.v);
 });
 document.addEventListener('change', ev => { if (ev.target.id === 'f-type') $('#f-catl').hidden = ev.target.value !== 'EXPENSE'; });
@@ -511,7 +519,7 @@ document.addEventListener('input', ev => {
   if (ev.target.id !== 'q') return;
   query = ev.target.value; shown = 100;
   const box = document.createElement('div');
-  box.innerHTML = views.activity();
+  box.innerHTML = views[tab]();
   $('#list').replaceWith(box.querySelector('#list'));
 });
 
@@ -523,7 +531,7 @@ window.Page = {
   added(n) { reload(); n ? snack('Payment added') : notice('No payment found', state.name + ' couldn’t read a payment in that text.'); },
   noScreenLock() { notice('Set a screen lock first', 'Your phone has no PIN, pattern or fingerprint. Add one in the phone’s settings, then turn this on.'); },
   /** True when the back button was used up inside the page. */
-  back() { if ($('#sheet').open) { close(); return true; } if (tab === 'activity') { actions.up(); return true; } if (tab !== 'home') { tab = 'home'; render(); return true; } return false; },
+  back() { if ($('#sheet').open) { close(); return true; } if (tab === 'activity' || tab === 'analysis') { actions.up(); return true; } if (tab !== 'home') { tab = 'home'; render(); return true; } return false; },
 };
 render();
 app.load();
