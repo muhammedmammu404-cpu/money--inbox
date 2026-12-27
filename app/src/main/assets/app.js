@@ -89,6 +89,8 @@ function curRows(q, mine) {
 const gear = () => `<button class="ico" data-tab="settings" aria-label="Settings">${icon('gear')}</button>`;
 const bar = (title, more = '') => `<header class="bar"><h1>${title}</h1>${more}${gear()}</header>`;
 const backBar = title => `<header class="bar back"><button class="ico" data-do="up" aria-label="Back">${icon('back')}</button><h1>${title}</h1></header>`;
+/** The top of both Spending pages. */
+const spendTop = () => bar('Spending') + `<div class="seg" role="group" aria-label="Spending">${[['spending', 'History'], ['analysis', 'Analysis']].map(([k, v]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${v}</button>`).join('')}</div>`;
 const sampleNote = () => state.sample ? `<div class="note"><span>Sample data, not real money</span><button data-do="${state.preview ? 'about' : 'useMine'}">${state.preview ? 'About' : 'Use mine'}</button></div>` : '';
 /** Buttons for the other currencies that do have payments. */
 const others = () => currencies().filter(c => c !== cur).slice(0, 3).map(c => `<div style="padding:0 16px"><button class="btn" data-do="cur" data-v="${esc(c)}">Show ${esc(curName(c))}</button></div>`).join('');
@@ -238,7 +240,7 @@ const views = {
       out += txRow(e);
     }
     if (last) out += '</div>';
-    return (tab === 'spending' ? bar('Spending', `<button class="cur lead-ico" data-do="analysis">${icon('chart')}Analysis</button>`) : backBar('Payments')) + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
+    return (tab === 'spending' ? spendTop() : backBar('Payments')) + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
       <div class="chips" role="group" aria-label="Show">${cat || only ? `<button data-do="uncat" aria-pressed="true"><span>${only ? esc(only.bank + ' ' + only.acct) : esc(cat) + ', ' + fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
       <div id="list">${out || nothing('search', 'Nothing found', currencies().length > 1 ? 'Try another filter or search. To see another currency, change it on Home.' : 'Try another filter or search.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
   },
@@ -253,7 +255,7 @@ const views = {
     const cats = byAmount(t.cats), again = repeats(), diff = t.spent - before.spent;
     const seen = first < monthStart(month), pct = before.spent ? Math.round(Math.abs(diff) / before.spent * 100) : 0;
     const h = v => Math.max(v / top * 88, v ? 2 : 0) + '%';
-    return backBar('Analysis') + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
+    return spendTop() + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
       <p class="mut" style="min-height:1.4em">${seen && before.spent ? (pct ? `${pct}% ${diff > 0 ? 'more' : 'less'} than ${fmt(monthStart(month - 1), {month: 'long'})}${month === 0 ? ', and the month isn’t over' : ''}` : 'About the same as ' + fmt(monthStart(month - 1), {month: 'long'})) : ''}</p>
       <div class="cols" role="group" aria-label="Spending in each month. Choose a month to see it.">${months.map(m => `<button data-do="pick" data-v="${m.n}" aria-pressed="${m.n === month}" aria-label="${fmt(monthStart(m.n), {month: 'long'})}, ${money(m.spent, cur, true)}"><i${m.spent ? '' : ' class="nil"'} style="--h:${h(m.spent)}"></i></button>`).join('')}${avg ? `<u style="--h:${h(avg)}"></u>` : ''}</div>
       <div class="mons" aria-hidden="true">${months.map(m => m.n === month ? `<b>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</b>` : `<span>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</span>`).join('')}</div>
@@ -411,7 +413,6 @@ const actions = {
   filter: v => { filter = v; shown = 100; render(); },
   cat: v => { only = null; from = tab; tab = 'activity'; filter = 'all'; query = ''; cat = v; shown = 100; render(); },
   uncat: () => { cat = ''; only = null; render(); },
-  analysis: () => { tab = 'analysis'; render(); },
   up: () => { goTo(tab === 'analysis' ? 'spending' : from); },
   find: v => { from = tab; tab = 'activity'; cat = ''; only = null; filter = 'all'; query = v; shown = 100; render(); },
   bank: v => { from = tab; tab = 'activity'; cat = ''; query = ''; filter = 'all'; only = banks().find(a => a.key === v) || null; shown = 100; render(); },
