@@ -216,7 +216,7 @@ const byAmount = o => Object.entries(o).sort((a, b) => (b[1].amt || b[1]) - (a[1
 const setRow = (act, ic, tone, title, sub, on) => `<button class="row" data-do="${act}" ${act === 'feedback' ? 'data-v=""' : act === 'currency' ? 'data-v="mine"' : ''} ${on === undefined ? '' : `role="switch" aria-checked="${on}"`}>${dot(ic, tone)}<span><b>${title}</b><span class="sm mut">${sub}</span></span>${on === undefined ? `<span class="go2">${icon('next')}</span>` : '<span class="sw"></span>'}</button>`;
 
 const views = {
-  welcome: () => `<div class="hello"><div class="art" aria-hidden="true"><p>Salary deposit<br>Amount: ${full(65e5, cur)}</p><p>EMI of ${full(115e4, cur)} is due on 15 Jan</p><p><span>Saved this month</span><span class="num">${full(2035e3, cur, true)}</span></p></div>
+  welcome: () => `<div class="hello"><div class="art" aria-hidden="true"><p>Salary deposit<br>Amount: ${full(65e5, cur)}</p><p>EMI of ${full(115e4, cur)} is due on 15 Jan</p><p><span>Balance this month</span><span class="num">${full(2035e3, cur, true)}</span></p></div>
     <h1>See where your money goes, and save more</h1><p class="mut">${esc(state.name)} reads the messages your bank already sends you and adds up your salary, spending and EMIs. Then it finds payments you could stop.</p>
     <div style="margin:12px 0"><div class="row">${dot('msg', 'blue')}<span><b>Bank messages only</b><span class="sm mut">OTPs and personal chats are skipped</span></span></div><div class="row">${dot('lock', 'green')}<span><b>Stays on your phone</b><span class="sm mut">The app has no internet access</span></span></div>${setRow('currency', 'coin', 'gold', 'Your currency', esc(curName(state.home)) + ', ' + state.home)}</div>
     ${state.canRead ? '<p class="sm mut" style="margin-bottom:8px">If you allow it, the app looks through the last 12 months of SMS on this phone to find bank messages. Nothing is read before you say yes.</p><button class="btn go" data-do="askRead">Allow bank messages</button><button class="btn txt" data-do="paste">Add messages myself</button>' : '<p class="sm mut" style="margin-bottom:8px">This app can’t open your messages. It sees only what you paste or share into it.</p><button class="btn go" data-do="paste">Add a bank message</button>'}
@@ -233,7 +233,7 @@ const views = {
     const t = totals(0), goal = plan.goal[cur], list = openIdeas(), cut = cutRows(), judge = toJudge(), no = unneeded(0), before = unneeded(-1), cost = sum(list, () => true);
     const due = data.upcoming.filter(u => u.cur === cur && u.due < monthStart(1) && u.status !== 'check'), owed = sum(due, () => true);
     const past = [-1, -2, -3, -4, -5].map(n => ({n, t: totals(n)})).filter(m => m.t.in), top = Math.max(1, ...past.map(m => m.t.saved));
-    return bar('Savings') + sampleNote() + `<section class="card pad"><p class="mut">${t.in ? t.saved >= 0 ? 'Saved so far in ' + fmt(monthStart(0), {month: 'long'}) : 'Spent more than came in this month' : 'Savings in ' + fmt(monthStart(0), {month: 'long'})}</p>
+    return bar('Savings') + sampleNote() + `<section class="card pad"><p class="mut">${t.in ? t.saved >= 0 ? 'Balance in ' + fmt(monthStart(0), {month: 'long'}) : 'Spent more than came in this month' : 'Balance in ' + fmt(monthStart(0), {month: 'long'})}</p>
       ${t.in ? `<p class="num big" style="font-size:36px">${money(Math.abs(t.saved), cur, true)}</p>${goalLine(t.saved)}` : '<p style="margin-top:4px">No salary or other money in this month yet, so there is nothing to compare your spending with.</p>'}
       ${t.in && owed ? `<p class="mut" style="margin-top:8px">${money(owed, cur, true)} in EMIs and bills is still due this month.</p>` : ''}${t.put ? `<p class="mut" style="margin-top:8px">This includes ${money(t.put, cur, true)} you put into investments.</p>` : ''}
       <button class="btn ${goal ? '' : 'go'}" data-do="goal">${goal ? 'Change my goal' : 'Set a monthly goal'}</button></section>`
@@ -242,7 +242,7 @@ const views = {
       + (cut ? head('You decided to stop') + card(cut) : '')
       + (no.length ? head('Not needed this month') + `<p class="mut lead">${money(sum(no, () => true), cur)} in ${no.length === 1 ? '1 payment' : no.length + ' payments'}${before.length ? `. ${fmt(monthStart(-1), {month: 'long'})} had ${money(sum(before, () => true), cur)}` : ''}.</p>` + card(no.slice(0, 6).map(e => txRow(e, true)).join('')) : '')
       + (!list.length && !judge.length && !cut && !no.length ? nothing('goal', 'Nothing to cut right now', 'When the app finds a payment that repeats, or many small ones, it shows here.') : '')
-      + (past.length ? head('Saved each month') + card(past.map(m => `<div class="row">${dot('goal', m.t.saved >= 0 ? 'green' : 'rose')}<span><span style="display:flex;justify-content:space-between;gap:12px"><b>${fmt(monthStart(m.n), {month: 'long'})}</b><span class="amt">${money(m.t.saved, cur, true)}</span></span><span class="meter"><i style="--w:${state.hidden ? 0 : Math.max(0, m.t.saved / top * 100)}%"></i></span></span></div>`).join('')) : '');
+      + (past.length ? head('Balance each month') + card(past.map(m => `<div class="row">${dot('goal', m.t.saved >= 0 ? 'green' : 'rose')}<span><span style="display:flex;justify-content:space-between;gap:12px"><b>${fmt(monthStart(m.n), {month: 'long'})}</b><span class="amt">${money(m.t.saved, cur, true)}</span></span><span class="meter"><i style="--w:${state.hidden ? 0 : Math.max(0, m.t.saved / top * 100)}%"></i></span></span></div>`).join('')) : '');
   },
 
   activity() {
@@ -306,7 +306,7 @@ const STYLES = [
 ];
 const minus = e => ['EXPENSE', 'EMI_PAID', 'CASH'].includes(e.type);
 function wallet() {
-  const t = totals(month), left = t.saved, title = !t.in ? 'Paid out this month' : left < 0 ? 'Spent more than came in' : month === 0 ? 'Saved so far' : 'Saved', big = byAmount(t.cats).slice(0, 4);
+  const t = totals(month), left = t.saved, title = !t.in ? 'Paid out this month' : left < 0 ? 'Spent more than came in' : 'Balance', big = byAmount(t.cats).slice(0, 4);
   const list = [{key: 'month', name: month === 0 ? 'This month' : fmt(monthStart(month), {month: 'long'}), right: fmt(monthStart(month), {month: 'long', year: 'numeric'}), label: title, amt: Math.abs(t.in ? left : t.emi + t.spent), whole: true, t, backTitle: 'Where it went', rows: big.map(([c, a]) => [c, money(a, cur, true), a / big[0][1]])}];
   for (const a of data.accounts.filter(x => x.cur === cur).slice(0, 3)) {
     const last = data.entries.filter(e => e.acct === a.acct && e.bank === a.bank && e.cur === cur && (minus(e) || isIn(e) || e.type === 'REFUND')).slice(0, 4);
@@ -445,7 +445,7 @@ const actions = {
     book.list.push(item); saveBook(); state.now = Math.max(state.now, item.time); close(); render(true); snack(kind === 'pay' ? 'Payment saved' : 'Wallet updated');
   },
   cashDrop(id) { delete plan.ids['cash:' + id]; savePlan(); book.list = book.list.filter(p => p.id !== id); saveBook(); close(); render(true); snack('Removed'); },
-  goal: () => sheet(`<h2>How much do you want to save each month?</h2>${(() => { const good = [-1, -2, -3].map(n => totals(n)).filter(t => t.in); return good.length ? `<p class="mut" style="margin-top:8px">You saved about ${money(good.reduce((s, t) => s + t.saved, 0) / good.length, cur, true)} a month lately.</p>` : ''; })()}<label>Amount in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${plan.goal[cur] && !state.hidden ? plan.goal[cur] / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="goalSave">Save</button>${plan.goal[cur] ? '<button class="btn" data-do="goalDrop">Remove my goal</button>' : ''}<button class="btn txt" data-do="close">Cancel</button>`),
+  goal: () => sheet(`<h2>How much do you want to save each month?</h2>${(() => { const good = [-1, -2, -3].map(n => totals(n)).filter(t => t.in); return good.length ? `<p class="mut" style="margin-top:8px">Your balance was about ${money(good.reduce((s, t) => s + t.saved, 0) / good.length, cur, true)} a month lately.</p>` : ''; })()}<label>Amount in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${plan.goal[cur] && !state.hidden ? plan.goal[cur] / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="goalSave">Save</button>${plan.goal[cur] ? '<button class="btn" data-do="goalDrop">Remove my goal</button>' : ''}<button class="btn txt" data-do="close">Cancel</button>`),
   goalSave() { const amt = typed($('#k-amt').value); if (!(amt > 0)) { $('#k-bad').textContent = 'Type an amount, such as 500.'; return; } plan.goal[cur] = amt; savePlan(); close(); render(true); snack('Goal saved'); },
   goalDrop() { delete plan.goal[cur]; savePlan(); close(); render(true); snack('Goal removed'); },
   stop(key) {
