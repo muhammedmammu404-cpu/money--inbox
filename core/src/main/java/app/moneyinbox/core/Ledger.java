@@ -165,6 +165,8 @@ public final class Ledger {
         }
         // A card that never tells a balance is a credit card, or belongs to an account that is already here.
         accounts.removeIf(a -> a.asOf == 0 && a.onlyCard);
+        // One message from a sender that isn't a known bank and tells no balance is too little to call it the person's bank.
+        accounts.removeIf(a -> a.asOf == 0 && a.moves.size() < 2 && !Names.isKnown(a.bank));
         // A bank that leaves the number out some of the time isn't a second account.
         accounts.removeIf(a -> a.number.isEmpty() && accounts.stream().anyMatch(b -> b != a && b.bank.equals(a.bank) && b.currency.equals(a.currency)));
     }

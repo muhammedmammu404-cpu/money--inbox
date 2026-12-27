@@ -68,6 +68,12 @@ final class Names {
         return "";
     }
 
+    /** False for a name that was only taken from the sender, which can also be a shop. */
+    static boolean isKnown(String bank) {
+        for (String[] b : BANKS) if (b[1].equals(bank)) return true;
+        return false;
+    }
+
     static boolean isIndian(String bank) { return INDIAN.contains(bank); }
 
     static String category(String party, String text) {

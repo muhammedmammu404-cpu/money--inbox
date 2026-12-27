@@ -81,7 +81,7 @@ final class Store {
     }
     /** True when the person said that this bank isn't theirs. */
     boolean leavesOut(String bank) {
-        try { return !new org.json.JSONObject(plan()).getJSONObject("use").optBoolean(bank, true); } catch (org.json.JSONException notSet) { return false; }
+        try { return new org.json.JSONObject(plan()).getJSONObject("off").optBoolean(bank); } catch (org.json.JSONException notSet) { return false; }
     }
     boolean firstTime(String notice) {
         if (settings.getBoolean("told:" + notice, false)) return false;

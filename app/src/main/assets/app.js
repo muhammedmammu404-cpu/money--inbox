@@ -135,27 +135,26 @@ const cashEntries = () => cashPaid(cur).map(p => ({id: 'cash:' + p.id, type: 'CA
  * What the person told the app: ends {loan: the month of the last EMI, counted from year 0},
  * and bal {account: {amt, time}} for a balance they typed. Their banks are explained further down.
  */
-let samplePlan = null, plan = {ends: {}, bal: {}, use: {}, split: {}, extra: []};
+let samplePlan = null, plan = {ends: {}, bal: {}, off: {}, split: {}, extra: []};
 function openPlan() {
   if (state.sample) plan = samplePlan = samplePlan || {};
   else {
     samplePlan = null;
     try { plan = JSON.parse(state.plan || '{}'); } catch (damaged) { plan = {}; }
   }
-  for (const k of ['ends', 'bal', 'use', 'split']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
+  for (const k of ['ends', 'bal', 'off', 'split']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
   if (!Array.isArray(plan.extra)) plan.extra = [];
 }
 function savePlan() { if (!state.sample) { app.setPlan(JSON.stringify(plan)); state.plan = JSON.stringify(plan); } }
 
 /*
- * Banks. The messages say which banks there may be, and the person says which of those are theirs. Until then no bank is shown.
- * In the plan: ready once they chose, use {bank: true or false}, split {bank: true} when they have several accounts there,
+ * Banks. The app finds them in the messages by itself and shows one card for each. In Settings the person can correct that.
+ * In the plan: off {bank: true} for one that isn't theirs, split {bank: true} when they have several accounts there,
  * and extra [bank] for one that sends no messages.
  */
 let raw = data, draft = null;
 const found = () => [...new Set(raw.accounts.map(a => a.bank).filter(Boolean))];
-const uses = b => plan.use[b] === undefined ? !!state.sample : plan.use[b];
-const needsSetup = () => loaded && !state.sample && !plan.ready && found().length > 0;
+const uses = b => !plan.off[b];
 /** Leaves out the banks that aren't the person's, with everything that came from them. */
 function keepMine() {
   const not = found().filter(b => !uses(b)), mine = x => !not.includes(x.bank);
@@ -309,17 +308,17 @@ const views = {
       + (past.length ? head('Paid lately') + card(past.map(e => txRow(e, true)).join('')) : '');
   },
 
-  /** Setup, the first time after the messages were read. Later it opens from Settings. */
+  /** For putting right what the app found by itself. */
   banks() {
-    const first = !plan.ready && !state.sample, on = b => !!draft.use[b];
+    const on = b => !!draft.use[b];
     const about = b => { const l = raw.entries.filter(e => e.bank === b); return l.length ? `${l.length} ${l.length === 1 ? 'payment' : 'payments'}, latest ${fmt(l[0].time, {day: 'numeric', month: 'short'})}` : 'You added this one'; };
     const several = b => Object.values(raw.accounts.filter(a => a.bank === b).reduce((n, a) => ({...n, [a.cur]: (n[a.cur] || 0) + 1}), {})).some(n => n > 1);
     const sw = (act, b, title, sub, yes) => `<button class="row" data-do="${act}" data-v="${esc(b)}" role="switch" aria-checked="${yes}">${act === 'useBank' ? dot('Bank', 'blue') : '<span></span>'}<span><b>${title}</b><span class="sm mut">${sub}</span></span><span class="sw"></span></button>`;
-    const list = bankRows(), n = list.filter(on).length;
-    return (first ? `<header class="bar"><h1>Your banks</h1></header>` : backBar('My banks')) + sampleNote()
-      + `<p class="lead">${list.length ? 'These banks send you messages. Turn on the ones you use, and each gets one card. The others are left out, with their payments.' : 'No bank messages found yet.'}</p>`
+    const list = bankRows();
+    return backBar('My banks') + sampleNote()
+      + `<p class="lead">${list.length ? 'The app found these banks in your messages. If one isn’t yours, turn it off, and its payments are left out too.' : 'No bank messages found yet.'}</p>`
       + (list.length ? card(list.map(b => sw('useBank', b, esc(b), about(b), on(b)) + (on(b) && several(b) ? sw('splitBank', b, 'I have more than one account here', 'Turn on to show each account by itself', !!draft.split[b]) : '')).join('')) : '')
-      + `<div style="padding:0 16px"><button class="btn" data-do="otherBank">Add another bank</button><button class="btn go" data-do="banksSave">${first ? n ? `Continue with ${n} ${n === 1 ? 'bank' : 'banks'}` : 'Continue without a bank' : 'Save'}</button></div>`;
+      + `<div style="padding:0 16px"><button class="btn" data-do="otherBank">Add another bank</button><button class="btn go" data-do="banksSave">Save</button></div>`;
   },
 
   settings: () => `<header class="bar back"><button class="ico" data-do="leave" aria-label="Back">${icon('back')}</button><h1>Settings</h1></header>
@@ -367,9 +366,8 @@ function under(back) {
   if (stage) stage.canvas.setAttribute('aria-label', c.key === 'cash' ? `Wallet with ${money(cashLeft(cur), cur)} in cash` : `${c.name} card, ${back ? 'back' : 'front'}. ${c.label}: ${c.amt === null ? 'not known' : money(c.amt, cur, c.whole)}`);
   const box = html => `<div class="card pad info">${html}</div>`;
   if (c.key === 'all') {
-    const t = totals(0), next = coming().find(u => u.emi && u.cur === cur), missing = banks().filter(a => a.bal === null), fresh = plan.ready ? found().filter(b => plan.use[b] === undefined) : [];
+    const t = totals(0), next = coming().find(u => u.emi && u.cur === cur), missing = banks().filter(a => a.bal === null);
     el.innerHTML = (next ? warning(next) : '')
-      + fresh.slice(0, 1).map(b => `<div class="warn info" role="note">${icon('add')}<span><b>Do you use ${esc(b)}?</b>There are new messages from it.<span class="yesno"><button data-do="addBank" data-v="${esc(b)}">Yes, add it</button><button data-do="notMine" data-v="${esc(b)}">No</button></span></span></div>`).join('')
       + missing.slice(0, 2).map(a => `<div class="warn info" role="note">${icon('add')}<span><b>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''} isn’t in the total</b>Its messages don’t say the balance.<button data-do="balance" data-v="${esc(a.key)}">Type the balance</button></span></div>`).join('')
       + card(`<button class="row" data-tab="spending">${dot('Shopping')}<span><b>Spent this month</b><span class="sm mut">${byAmount(t.cats).length ? 'Most on ' + esc(byAmount(t.cats)[0][0]).toLowerCase() : 'Nothing yet'}</span></span><span class="end amt">${money(t.spent, cur)}</span></button>`
         + (next ? `<button class="row" data-tab="emis">${dot('EMI')}<span><b>Next EMI</b><span class="sm mut">${esc(next.name)}</span></span><span class="end"><span class="amt">${money(next.amt, cur)}</span><br><span class="sm mut">${fmt(next.due, {day: 'numeric', month: 'short'})}</span></span></button>` : ''))
@@ -415,7 +413,7 @@ function render(keep) {
   const cs = currencies();
   if (!cur || !cs.includes(cur) && cur !== state.home) cur = state.chosen || cs.includes(state.home) || !cs.length ? state.home : cs[0];
   const main = $('#main'), y = main.scrollTop, start = !state.granted && !state.sample && !state.added;
-  const view = start && tab !== 'settings' ? 'welcome' : tab === 'banks' || needsSetup() && tab !== 'settings' ? 'banks' : tab;
+  const view = start && tab !== 'settings' ? 'welcome' : tab;
   if (view !== 'banks') draft = null;
   else if (!draft) draft = {use: found().concat(plan.extra).reduce((o, b) => ({...o, [b]: uses(b)}), {}), split: {...plan.split}, extra: [...plan.extra]};
   $('#nav').hidden = ['welcome', 'settings', 'banks'].includes(view);
@@ -482,13 +480,10 @@ const actions = {
   useBank: b => { draft.use[b] = !draft.use[b]; render(true); },
   splitBank: b => { draft.split[b] = !draft.split[b]; render(true); },
   banksSave() {
-    // A bank that is left off here was seen and not chosen, so it isn't asked about again.
-    const use = {}; for (const b of bankRows()) use[b] = !!draft.use[b];
-    Object.assign(plan, {use, split: draft.split, extra: draft.extra.filter(b => draft.use[b]), ready: true});
+    const off = {}; for (const b of found()) if (!draft.use[b]) off[b] = true;
+    Object.assign(plan, {off, split: draft.split, extra: draft.extra.filter(b => draft.use[b])});
     draft = null; savePlan(); keepMine(); tab = 'home'; picked = 'all'; render();
   },
-  addBank: b => { plan.use[b] = true; savePlan(); keepMine(); render(true); snack(b + ' added'); },
-  notMine: b => { plan.use[b] = false; savePlan(); keepMine(); render(true); },
   otherBank: () => sheet(`<h2>Add a bank</h2><p class="mut" style="margin-top:8px">For a bank that sends no messages. You type its balance, and change it when you want.</p><label>Bank name<input id="k-name" autocomplete="off" maxlength="30"></label><label>Balance now, in ${esc(state.home)}<input id="k-amt" inputmode="decimal" autocomplete="off"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="otherSave">Add</button><button class="btn txt" data-do="close">Cancel</button>`),
   otherSave() {
     const name = $('#k-name').value.trim().replace(/\|/g, ' '), amt = typed($('#k-amt').value), same = bankRows().find(b => b.toLowerCase() === name.toLowerCase());

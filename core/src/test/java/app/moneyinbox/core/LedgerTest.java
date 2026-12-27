@@ -133,6 +133,11 @@ public class LedgerTest {
         assertEquals(0, l.entries.stream().filter(Entry::isMoneyIn).count());
     }
 
+    @Test public void aShopIsNotABank() {
+        assertEquals(0, build(at(12, 2, "SomeShop", "Purchase of SAR 40.00 from account 7712 was debited")).accounts.size());
+        assertEquals(1, build(at(12, 2, "NewCoopBank", "Purchase of SAR 40.00 from account 7712 was debited"), at(12, 3, "NewCoopBank", "Purchase of SAR 15.00 from account 7712 was debited")).accounts.size());
+    }
+
     @Test public void finishedLoanDropsOff() {
         assertTrue(build(at(9, 5, "HDFCBK", "INR 8,450.00 debited from XX1234. ACH D- BAJAJ FINANCE LTD")).upcoming.isEmpty());
     }
