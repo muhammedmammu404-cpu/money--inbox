@@ -89,6 +89,11 @@ function curRows(q, mine) {
 const gear = () => `<button class="ico" data-tab="settings" aria-label="Settings">${icon('gear')}</button>`;
 const bar = (title, more = '') => `<header class="bar"><h1>${title}</h1>${more}${gear()}</header>`;
 const backBar = title => `<header class="bar back"><button class="ico" data-do="up" aria-label="Back">${icon('back')}</button><h1>${title}</h1></header>`;
+/** An amount short enough to stand on a bar: 2,471 or 24.7K or 1.2M. */
+const brief = a => {
+  const v = Math.round(a / 1000), [d, s] = v >= 999.5e6 ? [1e9, 'B'] : v >= 999.5e3 ? [1e6, 'M'] : v >= 1e4 ? [1e3, 'K'] : [1, ''];
+  return state.hidden ? '•••' : (v / d).toLocaleString('en', {maximumFractionDigits: d > 1 && v / d < 99.95 ? 1 : 0}) + s;
+};
 /** The top of both Spending pages. */
 const spendTop = () => bar('Spending') + `<div class="seg" role="group" aria-label="Spending">${[['spending', 'History'], ['analysis', 'Analysis']].map(([k, v]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${v}</button>`).join('')}</div>`;
 const sampleNote = () => state.sample ? `<div class="note"><span>Sample data, not real money</span><button data-do="${state.preview ? 'about' : 'useMine'}">${state.preview ? 'About' : 'Use mine'}</button></div>` : '';
@@ -254,10 +259,10 @@ const views = {
     const full_ = months.filter(m => m.n < 0 && monthStart(m.n + 1) > first && m.spent), avg = full_.length > 1 ? full_.reduce((s, m) => s + m.spent, 0) / full_.length : 0;
     const cats = byAmount(t.cats), again = repeats(), diff = t.spent - before.spent;
     const seen = first < monthStart(month), pct = before.spent ? Math.round(Math.abs(diff) / before.spent * 100) : 0;
-    const h = v => Math.max(v / top * 88, v ? 2 : 0) + '%';
+    const h = v => Math.max(v / top * 85, v ? 2 : 0) + '%';
     return spendTop() + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
       <p class="mut" style="min-height:1.4em">${seen && before.spent ? (pct ? `${pct}% ${diff > 0 ? 'more' : 'less'} than ${fmt(monthStart(month - 1), {month: 'long'})}${month === 0 ? ', and the month isn’t over' : ''}` : 'About the same as ' + fmt(monthStart(month - 1), {month: 'long'})) : ''}</p>
-      <div class="cols" role="group" aria-label="Spending in each month. Choose a month to see it.">${months.map(m => `<button data-do="pick" data-v="${m.n}" aria-pressed="${m.n === month}" aria-label="${fmt(monthStart(m.n), {month: 'long'})}, ${money(m.spent, cur, true)}"><i${m.spent ? '' : ' class="nil"'} style="--h:${h(m.spent)}"></i></button>`).join('')}${avg ? `<u style="--h:${h(avg)}"></u>` : ''}</div>
+      <div class="cols" role="group" aria-label="Spending in each month. Choose a month to see it.">${months.map(m => `<button data-do="pick" data-v="${m.n}" aria-pressed="${m.n === month}" aria-label="${fmt(monthStart(m.n), {month: 'long'})}, ${money(m.spent, cur, true)}" style="--h:${h(m.spent)}">${m.spent ? `<small class="num">${brief(m.spent)}</small><i></i>` : '<i class="nil"></i>'}</button>`).join('')}${avg ? `<u style="--h:${h(avg)}"></u>` : ''}</div>
       <div class="mons" aria-hidden="true">${months.map(m => m.n === month ? `<b>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</b>` : `<span>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</span>`).join('')}</div>
       <p class="sm mut" style="margin-top:12px">Tap a month to see it.${avg ? ` The dashed line is your average full month, ${money(avg, cur, true)}.` : ''}</p></section>`
       + `<div class="card trio duo">${[['Money in', t.in, 'in'], ['EMIs', t.emi, 'emi']].map(([k, a, f]) => `<button data-do="goto" data-v="${f}"><span class="sm mut">${k}</span><b class="num">${state.hidden || Math.max(t.in, t.emi) < 1e8 ? money(a, cur, true) : num(a, cur, true)}</b></button>`).join('')}</div>`
