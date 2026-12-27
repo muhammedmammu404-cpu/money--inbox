@@ -41,6 +41,10 @@ public final class Parser {
     private static final String CUR = Currencies.ANY;
     private static final String NUM = "(\\d{1,3}(?: \\d{3})+,\\d{2}(?!\\d)|\\d[\\d,.']*\\d|\\d)";
     private static final Pattern MONEY = p("(?<![\\p{L}\\d])(" + CUR + ")\\s*:?\\s*" + NUM + "|(?<![\\d.,*x])" + NUM + "\\s?(" + CUR + ")(?!\\p{L})");
+    /** "EMI 5 of 24". With a slash it could be a date, so then it needs a word such as "no." or a total above 12. */
+    private static final Pattern PART = p("(?:\\bemis?|instal?lments?|قسط|القسط)\\s*(no\\.?|number|num|#|رقم)?\\s*[:(]?\\s*(\\d{1,3})\\s*(/|of|out of|من)\\s*(\\d{1,3})(?![\\d/.,-])");
+    private static final Pattern LEFT = p("(?:remaining|pending|balance|outstanding|no\\.? of remaining) (?:no\\.? of )?(?:emis?|instal?lments?|tenure|tenor)\\s*(?:is|are|:|-)?\\s*(\\d{1,3})(?![\\d.,/])|\\b(\\d{1,3}) (?:more )?(?:emis?|instal?lments?) (?:are )?(?:remaining|pending|left|to go)|الأقساط المتبقية\\s*:?\\s*(\\d{1,3})(?![\\d.,/])");
+    private static final Pattern CARD = p("\\bcards?\\b|بطاقة|\\blimit\\b|\\blmt\\b");
     private static final Pattern BALANCE = p("(?<!minimum |min )(?:\\bbal(?:ance)?\\b|الرصيد|رصيد(?:ك)?)(?! transfer| due)[^\\d\\n₹$]{0,24}?(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + ")?(?![\\d/-]))");
     private static final Pattern BARE = p("(?:debited|credited|deducted)\\s+(?:by|with|for)\\s+" + NUM + "(?![\\d/-])");
     private static final Pattern NOT_AMOUNT = p("(?:\\bbal(?:ance)?|limit|\\blmt|\\bfees?|\\bvat|\\bmin(?:imum)?|charges|رصيد|رسوم|ضريبة|الحد|المتبقي|remaining|outstanding|\\bo/s)[^\\d\\n]{0,24}$");
@@ -83,6 +87,7 @@ public final class Parser {
         if (!amount(text, e, home)) return null;
         e.account = account(text);
         e.balance = balance(text, e.currency, home);
+        e.card = has(CARD, text);
         if (has(PROMO, text) && e.account.isEmpty()) return null;
         Matcher ref = REF.matcher(text);
         if (ref.find()) e.ref = ref.group(1);
@@ -94,23 +99,25 @@ public final class Parser {
 
         if (emi && (overdue || failed)) return due(e, Type.EMI_DUE, text, true, home);
         if (failed) return null;
-        if (emi && has(LENDER_THANKS, past)) return emiPaid(e, text);
+        if (emi && has(LENDER_THANKS, past)) return emiPaid(e, text, 0);
         if (has(FUTURE, text) && debit < 0 && (credit < 0 || !e.account.isEmpty() && has(BILL, text) && !past.matches("(?is).*\\bcredited\\b.*"))) {
             if (emi) return due(e, Type.EMI_DUE, text, false, home);
             return has(BILL, text) ? due(e, Type.BILL_DUE, text, overdue, home) : null;
         }
+        if (debit >= 0 || credit >= 0) e.flow = debit < 0 || credit >= 0 && credit < debit ? 1 : -1;
         if (has(CARD_PAYMENT, past)) return done(e, Type.TRANSFER, "Card bill payment", "Transfer");
         if (debit < 0 && credit < 0) return null;
         if (has(OWN, past)) return done(e, Type.TRANSFER, "Own account", "Transfer");
         boolean refund = has(REFUND, past);
         boolean in = refund || debit < 0 || (credit >= 0 && credit < debit);
+        e.flow = in ? 1 : -1;
         if (in) {
             if (refund) return done(e, Type.REFUND, inParty(text), "Refund");
             if (has(SALARY, past)) return done(e, Type.SALARY, inParty(text), "Salary");
             if (emi) return done(e, Type.TRANSFER, "Loan received", "Transfer");
             return done(e, Type.INCOME, inParty(text), "Money received");
         }
-        if (emi) return emiPaid(e, text);
+        if (emi) return emiPaid(e, text, -1);
         String party = outParty(text);
         boolean atm = has(ATM, past);
         return done(e, Type.EXPENSE, atm ? "Cash withdrawal" : party, atm ? "Cash" : Names.category(party, text));
@@ -123,7 +130,18 @@ public final class Parser {
         return e;
     }
 
-    private static Entry emiPaid(Entry e, String text) { return done(e, Type.EMI_PAID, loanName(text, e.bank), "EMI"); }
+    /** Reads how many EMIs are left after this one. */
+    private static int left(String text) {
+        Matcher m = PART.matcher(text);
+        while (m.find()) {
+            int n = Integer.parseInt(m.group(2)), all = Integer.parseInt(m.group(4));
+            if (n >= 1 && n <= all && all <= 480 && (!m.group(3).equals("/") || m.group(1) != null || all > 12)) return all - n;
+        }
+        m = LEFT.matcher(text);
+        return m.find() ? Integer.parseInt(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)) : -1;
+    }
+
+    private static Entry emiPaid(Entry e, String text, int flow) { e.left = left(text); e.flow = flow; return done(e, Type.EMI_PAID, loanName(text, e.bank), "EMI"); }
 
     private static Entry due(Entry e, Type type, String text, boolean overdue, String home) {
         boolean monthFirst = home.equals("USD");
@@ -132,6 +150,7 @@ public final class Parser {
         while (m.find() && e.dueDate == 0) e.dueDate = Dates.first(t.substring(m.start(), Math.min(t.length(), m.start() + 45)), e.time, monthFirst);
         if (e.dueDate == 0) e.dueDate = Dates.first(t, e.time, monthFirst);
         e.overdue = overdue;
+        if (type == Type.EMI_DUE) e.left = left(text);
         boolean loan = type == Type.EMI_DUE;
         String name = loan ? loanName(text, e.bank) : has(p("card|بطاقة"), text) ? (e.bank + " card").trim() : e.bank;
         return done(e, type, name, loan ? "EMI" : "Bill");

@@ -5,7 +5,7 @@ const {ledger: base, codes, scale} = __DATA__, fixes = {};
 let home = 'SAR', chosen = false, reminders = false, hidden = false, lock = false;
 /** The sample is in riyals. Change it to the chosen currency, as the app does. */
 const change = a => { const x = a * scale[home]; return scale[home] >= 5 ? Math.round(x / 1000) * 1000 : Math.round(x); };
-const inHome = o => ({...o, cur: home, ...('amt' in o ? {amt: change(o.amt)} : {}), ...('bal' in o ? {bal: change(o.bal)} : {}),
+const inHome = o => ({...o, cur: home, ...('amt' in o ? {amt: change(o.amt)} : {}), ...('bal' in o ? {bal: change(o.bal), moves: o.moves.map(([t, a]) => [t, Math.sign(a) * change(Math.abs(a))])} : {}),
   ...(o.body ? {body: o.body.replace(/SAR ([\d,.]*\d)/g, (_, a) => home + ' ' + (change(a.replace(/,/g, '') * 1000) / 1000).toLocaleString('en-US', {minimumFractionDigits: scale[home] >= 5 ? 0 : 2}))} : {})});
 window.Android = {
   state: () => JSON.stringify({name: 'Money Inbox', version: 'preview', now: __NOW__, canRead: true, granted: true, sample: true, added: false, home, chosen, codes, reminders, hidden, lock, preview: true}),

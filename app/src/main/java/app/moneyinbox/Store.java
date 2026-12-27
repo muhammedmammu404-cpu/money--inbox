@@ -68,9 +68,17 @@ final class Store {
     /** Cash payments and counts, as the page wrote them. */
     String cash() { return settings.getString("cash", ""); }
     void setCash(String json) { settings.edit().putString("cash", json).apply(); }
-    /** The savings goal and what the person decided about their payments, as the page wrote them. */
+    /** Balances and the last EMI of each loan that the person typed, as the page wrote them. */
     String plan() { return settings.getString("plan", ""); }
     void setPlan(String json) { settings.edit().putString("plan", json).apply(); }
+    /** True when the person said that the loan's last EMI is in an earlier month than this one. */
+    boolean loanEnded(String loan, long due) {
+        try {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(due);
+            return c.get(java.util.Calendar.YEAR) * 12 + c.get(java.util.Calendar.MONTH) > new org.json.JSONObject(plan()).getJSONObject("ends").getInt(loan);
+        } catch (org.json.JSONException notSet) { return false; }
+    }
     boolean firstTime(String notice) {
         if (settings.getBoolean("told:" + notice, false)) return false;
         settings.edit().putBoolean("told:" + notice, true).apply();

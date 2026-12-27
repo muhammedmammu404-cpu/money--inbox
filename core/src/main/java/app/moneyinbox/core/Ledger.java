@@ -17,16 +17,25 @@ public final class Ledger {
     public final List<Upcoming> upcoming = new ArrayList<>();
     public final List<Account> accounts = new ArrayList<>();
 
-    /** An account whose balance a message told us, with the newest one. */
+    /** A bank account, with the newest balance that a message gave, and what moved after it. */
     public static final class Account {
         public String bank, number, currency;
-        public long balance, asOf;
+        /** -1 when no message says it. AsOf is 0 then. */
+        public long balance = -1, asOf;
+        /** Money in and out after asOf: time and amount, where money out is below zero. */
+        public final List<long[]> moves = new ArrayList<>();
+        private boolean onlyCard = true;
+        private final List<Entry> seen = new ArrayList<>();
     }
 
     public static final class Upcoming {
         public String name, currency, account;
         public long amount, lastPaid, due;
         public boolean emi;
+        /** Names the loan in what the person tells about it. */
+        public String key;
+        /** How many EMIs are still to pay, or -1 when no message says it. */
+        public int left = -1;
         /** paid: this month's is done. due/overdue: a message said so. expected: worked out from the last payment. */
         public String status;
     }
@@ -63,18 +72,50 @@ public final class Ledger {
     private void findAccounts(List<Entry> all) {
         for (int i = all.size() - 1; i >= 0; i--) {
             Entry e = all.get(i);
-            if (e.balance < 0 || e.account.isEmpty()) continue;
-            boolean known = false;
-            for (Account a : accounts) known |= a.bank.equals(e.bank) && a.number.equals(e.account) && a.currency.equals(e.currency);
-            if (known) continue;
-            Account a = new Account();
-            a.bank = e.bank;
-            a.number = e.account;
-            a.currency = e.currency;
-            a.balance = e.balance;
-            a.asOf = e.time;
-            accounts.add(a);
+            // A lender's message can hold a loan number, and a reminder moves no money.
+            if (e.bank.isEmpty() || e.balance < 0 && (e.flow == 0 || e.account.isEmpty())) continue;
+            Account a = accountOf(e);
+            if (a == null) {
+                a = new Account();
+                a.bank = e.bank;
+                a.number = e.account;
+                a.currency = e.currency;
+                accounts.add(a);
+            }
+            if (e.account.length() > a.number.length()) a.number = e.account;
+            a.onlyCard &= e.card;
+            if (a.asOf != 0) continue;
+            if (e.balance >= 0) { a.balance = e.balance; a.asOf = e.time; } else if (!repeated(a, e)) { a.seen.add(e); a.moves.add(new long[] {e.time, e.flow * e.amount}); }
         }
+        // A card that never tells a balance is a credit card, or belongs to an account that is already here.
+        accounts.removeIf(a -> a.asOf == 0 && a.onlyCard);
+        // A bank that leaves the number out some of the time isn't a second account.
+        accounts.removeIf(a -> a.number.isEmpty() && accounts.stream().anyMatch(b -> b != a && b.bank.equals(a.bank) && b.currency.equals(a.currency)));
+    }
+
+    private Account accountOf(Entry e) {
+        for (Account a : accounts) {
+            if (!a.bank.equals(e.bank) || !a.currency.equals(e.currency) || a.number.isEmpty() != e.account.isEmpty()) continue;
+            // Banks hide a different number of digits from one message to the next.
+            if (a.number.endsWith(e.account) || e.account.endsWith(a.number)) return a;
+        }
+        return null;
+    }
+
+    private static boolean repeated(Account a, Entry e) {
+        for (Entry o : a.seen)
+            if (o.amount == e.amount && o.flow == e.flow && (!e.ref.isEmpty() && e.ref.equals(o.ref) || e.body.equals(o.body) && Math.abs(o.time - e.time) < 2 * 60_000L)) return true;
+        return false;
+    }
+
+    /** How many EMIs are still to pay: what the newest message that counts them says, less those paid after it. */
+    private static int toPay(List<Entry> loan) {
+        int left = -1;
+        for (Entry e : loan) {
+            if (e.left >= 0) left = e.left + (e.isDue() ? 1 : 0);
+            else if (left > 0 && e.type == Type.EMI_PAID) left--;
+        }
+        return left;
     }
 
     private void addWithoutRepeats(List<Entry> all) {
@@ -121,6 +162,9 @@ public final class Ledger {
         for (String key : order) {
             Upcoming u = new Upcoming();
             u.emi = key.startsWith("emi:");
+            u.key = key;
+            if (u.emi) u.left = toPay(groups.get(key));
+            if (u.left == 0) continue;
             Entry due = null, paid = null;
             String bankName = "";
             for (Entry e : groups.get(key)) {
@@ -173,13 +217,15 @@ public final class Ledger {
             if (b.charAt(b.length() - 1) == '}') b.append(',');
             b.append("{\"name\":").append(q(u.name)).append(",\"cur\":").append(q(u.currency)).append(",\"amt\":").append(u.amount)
              .append(",\"acct\":").append(q(u.account)).append(",\"due\":").append(u.due).append(",\"last\":").append(u.lastPaid)
-             .append(",\"emi\":").append(u.emi).append(",\"status\":").append(q(u.status)).append('}');
+             .append(",\"emi\":").append(u.emi).append(",\"key\":").append(q(u.key)).append(",\"left\":").append(u.left).append(",\"status\":").append(q(u.status)).append('}');
         }
         b.append("],\"accounts\":[");
         for (Account a : accounts) {
             if (b.charAt(b.length() - 1) == '}') b.append(',');
             b.append("{\"bank\":").append(q(a.bank)).append(",\"acct\":").append(q(a.number)).append(",\"cur\":").append(q(a.currency))
-             .append(",\"bal\":").append(a.balance).append(",\"time\":").append(a.asOf).append('}');
+             .append(",\"bal\":").append(a.balance).append(",\"time\":").append(a.asOf).append(",\"moves\":[");
+            for (long[] move : a.moves) b.append(b.charAt(b.length() - 1) == ']' ? "," : "").append('[').append(move[0]).append(',').append(move[1]).append(']');
+            b.append("]}");
         }
         return b.append("]}").toString();
     }

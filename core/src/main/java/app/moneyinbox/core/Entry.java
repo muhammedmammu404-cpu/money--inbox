@@ -17,6 +17,12 @@ public final class Entry {
     public String ref = "";
     /** What the message says is left in the account, in thousandths, or -1. */
     public long balance = -1;
+    /** Which way the money moved in the account: 1 in, -1 out, 0 when it didn't. */
+    public int flow;
+    /** The message is about a card, so its number may not be a bank account's. */
+    public boolean card;
+    /** How many EMIs are left after this one, or -1 when the message doesn't say. */
+    public int left = -1;
     /** Start of the due day in local time, or 0 when the message gives none. */
     public long dueDate;
     public boolean overdue;

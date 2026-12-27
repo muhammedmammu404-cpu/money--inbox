@@ -4,16 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Money Inbox</title>
-<meta name="claude:search" content="A phone app for saving money. It reads bank messages, shows what you saved this month against your goal, and finds subscriptions and small daily payments you could stop. It also shows salary, spending, loan EMIs and card bills in one place. Browse months, filter transactions, see what is due next and correct anything it read wrongly. A 3D leather wallet holds metal cards for the month and each bank account, and banknotes for the cash you carry. Clean mobile banking look with grouped lists and a monthly spending chart. Also called an expense tracker, budget app or finance manager.">
+<meta name="claude:search" content="A simple phone app for managing money. It reads bank messages and adds up the balance in every bank and the cash in hand. It shows spending by group and how many EMIs are left on each loan. It also shows salary, spending, loan EMIs and card bills in one place. Browse months, filter transactions, see what is due next and correct anything it read wrongly. A 3D leather wallet holds metal cards for the month and each bank account, and banknotes for the cash you carry. Clean mobile banking look with grouped lists and a monthly spending chart. Also called an expense tracker, budget app or finance manager.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="main" tabindex="-1"></main>
 <nav id="nav" aria-label="Main" hidden>
 <button data-tab="home"><i><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></svg></i>Home</button>
-<button data-tab="activity"><i><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></i>Activity</button>
-<button data-tab="savings"><i><svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></i>Savings</button>
-<button data-tab="insights"><i><svg viewBox="0 0 24 24"><path d="M4 13h4v7H4zM10 5h4v15h-4zM16 10h4v10h-4z"/></svg></i>Insights</button>
+<button data-tab="spending"><i><svg viewBox="0 0 24 24"><path d="M5 8h14l1 13H4zM9 11V7a3 3 0 0 1 6 0v4"/></svg></i>Spending</button>
 <button data-tab="emis"><i><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 11h16M8 3v5M16 3v5"/></svg></i>EMIs</button>
 </nav>
 <div id="snack" role="status" hidden></div>

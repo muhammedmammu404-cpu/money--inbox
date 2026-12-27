@@ -56,6 +56,37 @@ public class LedgerTest {
         assertEquals(880000, l.accounts.get(0).balance);
     }
 
+    @Test public void balanceFollowsPaymentsThatDoNotGiveOne() {
+        Ledger l = build(at(12, 1, "HDFCBK", "Rs.10 debited from A/c XX1234 to VPA a@b. Avl bal Rs.900"), at(12, 3, "HDFCBK", "Rs.200 debited from A/c XX1234 to VPA c@d Ref No 634512345678"),
+                at(12, 3, "HDFCBK", "Rs.200 debited from A/c X234 to VPA c@d UPI Ref 634512345678"), at(12, 4, "HDFCBK", "Rs.50 credited to A/c XX1234 from VPA e@f"));
+        assertEquals(1, l.accounts.size());
+        assertEquals(900000, l.accounts.get(0).balance);
+        assertEquals(-150000, l.accounts.get(0).moves.stream().mapToLong(m -> m[1]).sum());
+    }
+
+    @Test public void accountWithoutABalanceIsKeptButACreditCardIsNot() {
+        Ledger l = build(at(12, 1, "SBIUPI", "Rs.10 debited from A/c XX9876 to VPA a@b"), at(12, 2, "SBICRD", "Rs.500 spent on your SBI Credit Card ending 3321 at AMAZON"));
+        assertEquals(1, l.accounts.size());
+        assertEquals("9876", l.accounts.get(0).number);
+        assertEquals(-1, l.accounts.get(0).balance);
+    }
+
+    @Test public void monthsLeftComeFromTheMessage() {
+        String[][] texts = {{"EMI 5 of 24 of Rs.8450 debited from A/c XX1234 for your loan", "19"}, {"EMI no. 5/12 of Rs.8450 debited from A/c XX1234", "7"}, {"EMI (5/24) Rs.8450 debited from A/c XX1234", "19"},
+                {"Rs.8450 debited from A/c XX1234 towards loan EMI. Remaining EMIs: 11", "11"}, {"Rs.8450 debited from A/c XX1234 towards loan EMI. 11 instalments left", "11"},
+                {"EMI of Rs.8450 debited from A/c XX1234 on 05/12", "-1"}, {"EMI 05/12 Rs.8450 debited from A/c XX1234", "-1"}};
+        for (String[] t : texts) {
+            Ledger l = build(at(12, 5, "HDFCBK", t[0]));
+            assertEquals(t[0], 1, l.upcoming.size());
+            assertEquals(t[0], Integer.parseInt(t[1]), l.upcoming.get(0).left);
+        }
+        // One more was paid after the message that counted them.
+        assertEquals(18, build(at(11, 5, "HDFCBK", texts[0][0]), at(12, 5, "HDFCBK", "Rs.8450 debited from A/c XX1234 towards loan EMI")).upcoming.get(0).left);
+        // The one that is due still has to be paid.
+        assertEquals(20, build(at(12, 10, "BAJAJF", "Your loan EMI 5 of 24 of Rs.8450 is due on 25-12-2026")).upcoming.get(0).left);
+        assertTrue(build(at(12, 5, "HDFCBK", "EMI 24 of 24 of Rs.8450 debited from A/c XX1234 for your loan")).upcoming.isEmpty());
+    }
+
     @Test public void finishedLoanDropsOff() {
         assertTrue(build(at(9, 5, "HDFCBK", "INR 8,450.00 debited from XX1234. ACH D- BAJAJ FINANCE LTD")).upcoming.isEmpty());
     }

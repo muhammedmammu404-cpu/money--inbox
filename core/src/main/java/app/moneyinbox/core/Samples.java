@@ -16,7 +16,7 @@ public final class Samples {
 
     /**
      * Day of the month, sender, text. {12.50} is an amount, {~12.50} is one that varies by month, {d} is the message's own
-     * date and {n} is five days later. Amounts are in riyals, and SCALE turns them into believable ones elsewhere.
+     * date, {n} is five days later and {k} counts the EMIs. Amounts are in riyals, and SCALE turns them into believable ones elsewhere.
      */
     private static final Object[][] MONTHLY = {
         {1, "City Bank", "Salary of {6500} credited to account *4471 from NORTHWIND LTD on {d}. Balance: {7215.40}"},
@@ -26,7 +26,7 @@ public final class Samples {
         {4, "City Bank", "{~19} spent at COFFEE HOUSE with card *4471 on {d}"},
         {4, "City Bank", "{120} spent at FIT CLUB with card *4471 on {d}"},
         {5, "City Bank", "Bill payment of {~115} paid to CITY TELECOM from account *4471 on {d}"},
-        {6, "City Bank", "Your car loan instalment of {1150} has been debited from account *4471 on {d}"},
+        {6, "City Bank", "Your car loan instalment {k} of 36 for {1150} has been debited from account *4471 on {d}"},
         {7, "City Bank", "{~60} spent at METRO FUEL with card *4471 on {d}"},
         {8, "Union Savings", "You received {1400} from ALEX MORGAN in account *8890 on {d}"},
         {9, "City Bank", "{~38.50} spent at PIZZA PLACE with card *4471 on {d}"},
@@ -42,7 +42,7 @@ public final class Samples {
         {19, "City Bank", "{~300} withdrawn at ATM with card *4471 on {d}"},
         {21, "City Bank", "{~24} spent at COFFEE HOUSE with card *4471 on {d}"},
         {22, "City Bank", "Refund of {49} from AMAZON credited to card *4471 on {d}"},
-        {24, "City Bank", "{~96.75} spent at GREEN PHARMACY with card *4471 on {d}. Balance: {2861.30}"},
+        {24, "City Bank", "{~96.75} spent at GREEN PHARMACY with card *4471 on {d}. Balance: {861.30}"},
         {25, "City Bank", "{~21} spent at COFFEE HOUSE with card *4471 on {d}"},
         {26, "City Bank", "{45} spent at NETFLIX with card *4471 on {d}"},
     };
@@ -87,7 +87,7 @@ public final class Samples {
                 Calendar next = (Calendar) c.clone();
                 next.add(Calendar.DAY_OF_MONTH, 5);
                 out.add(new Message((String) row[1], fill((String) row[2], CHANGE[back], code).replace("{d}", date(c.getTime()))
-                        .replace("{n}", date(next.getTime())), c.getTimeInMillis()));
+                        .replace("{n}", date(next.getTime())).replace("{k}", String.valueOf(22 - back)), c.getTimeInMillis()));
             }
         }
         return out;

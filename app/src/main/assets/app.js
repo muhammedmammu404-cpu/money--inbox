@@ -5,7 +5,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const app = window.Android;
 const TYPES = {SALARY: 'Salary', INCOME: 'Other money in', EXPENSE: 'Spending', EMI_PAID: 'EMI paid', REFUND: 'Refund', TRANSFER: 'Transfer, not counted', IGNORED: 'Ignore this message'};
 const CATS = ['Food', 'Groceries', 'Fuel', 'Travel', 'Phone and internet', 'Bills', 'Rent', 'Health', 'Shopping', 'Entertainment', 'Insurance', 'Savings and investments', 'Family and transfers', 'Cash', 'Other'];
-// Nobody should be told to cut these, so the app doesn't suggest it.
+// Payments that repeat because people have to make them. They aren't worth pointing out.
 const NEEDS = ['Groceries', 'Fuel', 'Phone and internet', 'Bills', 'Rent', 'Health', 'Insurance', 'Savings and investments', 'Family and transfers', 'Cash'];
 const PUT = 'Savings and investments';
 const FILTERS = {all: 'All', in: 'Money in', spend: 'Spending', emi: 'EMIs', move: 'Transfers'};
@@ -13,8 +13,8 @@ const CASH_CATS = CATS.filter(c => c !== 'Cash');
 const isIn = e => e.type === 'SALARY' || e.type === 'INCOME', isDue = e => e.type === 'EMI_DUE' || e.type === 'BILL_DUE';
 
 let state = JSON.parse(app.state()), data = {entries: [], upcoming: [], accounts: []}, loaded = false;
-let picked = 'month', flat = false, stage = null;
-let from = 'home', tab = 'home', cur = '', month = 0, filter = 'all', cat = '', query = '', shown = 100;
+let picked = 'all', flat = false, stage = null;
+let from = 'home', tab = 'home', cur = '', month = 0, filter = 'all', cat = '', query = '', shown = 100, only = null;
 
 const now = () => new Date(state.now);
 const monthStart = n => { const d = now(); return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); };
@@ -94,7 +94,6 @@ const others = () => currencies().filter(c => c !== cur).slice(0, 3).map(c => `<
 const nothing = (ic, h, p) => `<div class="empty">${dot(ic, 'blue')}<h2>${h}</h2><p class="mut">${p}</p></div>`;
 const head = (h, b = '') => `<div class="head"><h2>${h}</h2>${b}</div>`;
 const card = rows => `<div class="card">${rows}</div>`;
-const monthBar = () => { const oldest = data.entries.length ? data.entries[data.entries.length - 1].time : state.now; return `<div class="month"><button class="ico" data-do="month" data-v="-1" aria-label="Previous month" ${oldest >= monthStart(month) ? 'disabled' : ''}>${icon('prev')}</button><span aria-live="polite">${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</span><button class="ico" data-do="month" data-v="1" aria-label="Next month" ${month >= 0 ? 'disabled' : ''}>${icon('next')}</button></div>`; };
 /*
  * Cash. Banks tell about money taken out of a machine, but not about what is paid with it, so people add that themselves.
  * The book has a payment {id, kind: 'pay', time, cur, amt, name, cat} or a count {id, kind: 'count', time, cur, amt}, newest last.
@@ -125,58 +124,58 @@ function cashLeft(c) {
 const cashEntries = () => cashPaid(cur).map(p => ({id: 'cash:' + p.id, type: 'CASH', party: p.name, cat: p.cat, cur: p.cur, amt: p.amt, time: p.time, bank: '', acct: '', body: ''}));
 
 /*
- * The savings plan: goal {currency: amount a month}, ids {payment: 1 when it wasn't needed, 0 when it was},
- * and shops {key: {cut: true or false, time}}, where false means that the person needs it and doesn't want to hear about it again.
+ * What the person told the app: ends {loan: the month of the last EMI, counted from year 0},
+ * bal {account: {amt, time}} for a balance they typed, and skip {account: true} for one that doesn't count in the total.
  */
-let samplePlan = null, plan = {goal: {}, ids: {}, shops: {}};
+let samplePlan = null, plan = {ends: {}, bal: {}, skip: {}};
 function openPlan() {
-  if (state.sample) {
-    if (!samplePlan || samplePlan.cur !== state.home) {
-      const pizza = data.entries.find(e => e.key === 'out:pizza place' && e.time >= monthStart(0)), was = cur;
-      cur = state.home; const saved = totals(0).saved; cur = was;
-      samplePlan = {cur: state.home, goal: saved > 0 ? {[state.home]: nice(saved * 1.200)} : {}, ids: pizza ? {[pizza.id]: 1} : {}, shops: {}};
-    }
-    plan = samplePlan; return;
+  if (state.sample) plan = samplePlan = samplePlan || {};
+  else {
+    samplePlan = null;
+    try { plan = JSON.parse(state.plan || '{}'); } catch (damaged) { plan = {}; }
   }
-  samplePlan = null;
-  try { plan = JSON.parse(state.plan || '{}'); } catch (damaged) { plan = {}; }
-  for (const k of ['goal', 'ids', 'shops']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
+  for (const k of ['ends', 'bal', 'skip']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
 }
 function savePlan() { if (!state.sample) { app.setPlan(JSON.stringify(plan)); state.plan = JSON.stringify(plan); } }
-/** Rounds an amount up to one that a person would pick, such as 4,500. */
-const nice = a => { const step = 10 ** Math.max(3, Math.floor(Math.log10(a)) - 1) * 5; return Math.ceil(a / step) * step; };
-const unneeded = n => data.entries.filter(e => e.type === 'EXPENSE').concat(cashEntries()).filter(e => e.cur === cur && plan.ids[e.id] === 1 && e.time >= monthStart(n) && e.time < monthStart(n + 1)).sort((a, b) => b.time - a.time);
 
-/** Payments that a person could stop: the same amount month after month, or small ones that come often. Amt is what they cost in a month. */
-function ideas() {
+/** The bank accounts in this currency. A balance is the newest one that the bank or the person gave, with what moved after it. */
+function banks() {
+  return data.accounts.filter(a => a.cur === cur).map(a => {
+    const key = [a.bank, a.acct, a.cur].join('|'), own = plan.bal[key], base = own && own.time > a.time ? own : a.time ? {amt: a.bal, time: a.time} : null;
+    const later = base ? (a.moves || []).filter(m => m[0] > base.time) : [];
+    return {key, bank: a.bank, acct: a.acct, off: !!plan.skip[key], own: base === own && !!own, time: base ? base.time : 0, moved: later.length > 0, bal: base ? base.amt + later.reduce((s, m) => s + m[1], 0) : null};
+  });
+}
+const total = list => sum(list.filter(a => a.bal !== null && !a.off).map(a => ({amt: a.bal})), () => true) + Math.max(0, cashLeft(cur));
+
+const monthNo = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
+const monthName = n => fmt(new Date(Math.floor(n / 12), n % 12, 1), {month: 'short', year: 'numeric'});
+/** How many EMIs are still to pay, or -1 when nobody said. What the person says goes before what the messages say. */
+const toPay = u => plan.ends[u.key] !== undefined ? Math.max(0, plan.ends[u.key] - monthNo(u.due) + 1) : u.left;
+const lastEmi = u => monthNo(u.due) + toPay(u) - 1;
+/** What is still to pay. A loan is gone after its last EMI. */
+const coming = () => data.upcoming.filter(u => !u.emi || toPay(u) !== 0);
+/** The account an EMI is paid from, when it has too little for it and for the EMIs before it. */
+function tooLow(u) {
+  const n = days(u.due), from = u.emi && u.cur === cur && n >= 0 && n <= 10 && u.acct && banks().find(a => a.acct && a.bal !== null && (a.acct.endsWith(u.acct) || u.acct.endsWith(a.acct)));
+  if (!from) return null;
+  const need = sum(coming(), x => x.emi && x.cur === cur && x.acct === u.acct && x.due <= u.due && days(x.due) >= 0);
+  return from.bal < need ? {from, need} : null;
+}
+const warning = u => { const low = tooLow(u); return low ? `<div class="warn" role="note">${icon('warn')}<span><b>${esc(low.from.bank)} is too low for this EMI</b>It has ${money(low.from.bal, cur)}. You need ${money(low.need, cur)} by ${fmt(u.due, {day: 'numeric', month: 'short'})}.</span></div>` : ''; };
+
+/** Payments that repeat: the same amount month after month, or small ones that come often. Amt is what they cost in a month. */
+function repeats() {
   const shops = {}, out = [];
   for (const e of data.entries) if (e.type === 'EXPENSE' && e.cur === cur && e.key && e.party && !NEEDS.includes(e.cat) && days(e.time) > -125) (shops[e.key] = shops[e.key] || []).push(e);
   for (const key in shops) {
     const list = shops[key], last = list[0], recent = list.filter(e => days(e.time) > -30), months = {};
-    for (const e of list) { const d = new Date(e.time), m = d.getFullYear() * 12 + d.getMonth(); months[m] = (months[m] || 0) + 1; }
-    const m = Object.keys(months), same = list.every(e => Math.abs(e.amt - last.amt) <= last.amt * .05);
-    if (m.length >= 3 && same && Object.values(months).every(n => n === 1) && days(last.time) > -40) out.push({key, name: last.party, cat: last.cat, amt: last.amt, why: 'Every month', fixed: true});
-    else if (recent.length >= 4) out.push({key, name: last.party, cat: last.cat, amt: sum(recent, () => true), why: `${recent.length} payments in 30 days`});
+    for (const e of list) months[monthNo(e.time)] = (months[monthNo(e.time)] || 0) + 1;
+    const same = list.every(e => Math.abs(e.amt - last.amt) <= last.amt * .05);
+    if (Object.keys(months).length >= 3 && same && Object.values(months).every(n => n === 1) && days(last.time) > -40) out.push({name: last.party, cat: last.cat, amt: last.amt, why: 'Every month'});
+    else if (recent.length >= 4) out.push({name: last.party, cat: last.cat, amt: sum(recent, () => true), why: `${recent.length} payments in 30 days`});
   }
   return out.sort((a, b) => b.amt - a.amt);
-}
-const openIdeas = () => ideas().filter(i => !plan.shops[i.key]);
-const ideaRow = i => `<div class="row ask">${dot(i.cat)}<span><b>${esc(i.name)}</b><span class="sm mut">${i.why}</span></span><span class="end"><span class="amt">${money(i.amt, cur)}</span><br><span class="sm mut">a month</span></span><span class="pair"><button data-do="stop" data-v="${esc(i.key)}">Stop paying</button><button data-do="need" data-v="${esc(i.key)}">I need it</button></span></div>`;
-/** What the person decided to stop, and whether it did stop. */
-function cutRows() {
-  return Object.entries(plan.shops).filter(([, s]) => s.cut && s.cur === cur).map(([key, s]) => {
-    const again = data.entries.filter(e => e.key === key && e.type === 'EXPENSE' && e.cur === cur && e.time > s.time);
-    const text = again.length ? `Paid again on ${fmt(again[0].time, {day: 'numeric', month: 'short'})}` : `No payment since ${fmt(s.time, {day: 'numeric', month: 'short'})}`;
-    return `<button class="row" data-do="cutInfo" data-v="${esc(key)}">${dot('cut', again.length ? 'rose' : 'green')}<span><b>${esc(s.name)}</b><span class="tag ${again.length ? 'late' : 'good'}">${icon(again.length ? 'warn' : 'tick')}${text}</span></span><span class="end"><span class="amt">${money(s.amt, cur)}</span><br><span class="sm mut">a month</span></span></button>`;
-  }).join('');
-}
-/** Payments from the last two weeks that weren't clearly needed, for the person to judge. */
-const toJudge = (skip = new Set(ideas().map(i => i.key))) => data.entries.filter(e => e.type === 'EXPENSE' && e.cur === cur && !NEEDS.includes(e.cat) && days(e.time) > -14 && plan.ids[e.id] === undefined && !plan.shops[e.key] && !skip.has(e.key)).slice(0, 3);
-/** How much of the goal is saved. */
-function goalLine(saved) {
-  const goal = plan.goal[cur]; if (!goal) return '';
-  const left = goal - saved;
-  return `<span class="meter tall"><i style="--w:${state.hidden ? 0 : Math.max(0, Math.min(100, saved / goal * 100))}%"></i></span><span class="mut" style="display:block;margin-top:8px">${left <= 0 ? `Goal of ${money(goal, cur, true)} reached so far` : `${money(left, cur, true)} to go to your goal of ${money(goal, cur, true)}`}</span>`;
 }
 
 /** What came in and went out in a month, n months from now. */
@@ -192,18 +191,19 @@ function totals(n) {
   // Money put into savings or investments still belongs to the person, so it isn't spending.
   const put = cats[PUT] || 0, emi = sum(list, e => e.type === 'EMI_PAID'), came = sum(list, isIn), spent = Math.max(0, sum(list, e => e.type === 'EXPENSE') - put - back);
   delete cats[PUT]; for (const s in shops) if (shops[s].cat === PUT) delete shops[s];
-  return {list, back, cats, shops, put, emi, spent, in: came, saved: came - emi - spent};
+  return {list, back, cats, shops, put, emi, spent, in: came};
 }
 
 function upcomingRow(u) {
   const n = days(u.due), when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : `${-n} ${n === -1 ? 'day' : 'days'} ago`;
-  const text = {due: `Due ${when}`, overdue: 'Overdue, your bank says', check: 'No payment seen yet', expected: `Expected ${when}`}[u.status];
-  const tone = u.status === 'overdue' ? 'late' : u.status === 'check' || n <= 3 ? 'soon' : '';
-  return `<div class="row">${dot(u.emi ? 'EMI' : 'Bills')}<span><b>${esc(u.name)}</b><span class="tag ${tone}">${icon(tone ? 'warn' : 'clock')}${text}</span></span><span class="end"><span class="amt">${money(u.amt, u.cur)}</span><br><span class="sm mut">${fmt(u.due, {day: 'numeric', month: 'short'})}</span></span></div>`;
+  const text = {due: `Due ${when}`, overdue: 'Overdue, your bank says', check: 'No payment seen yet', expected: n > 0 ? `In ${n} ${n === 1 ? 'day' : 'days'}` : `Expected ${when}`}[u.status];
+  const tone = u.status === 'overdue' ? 'late' : u.status === 'check' || n <= 3 ? 'soon' : '', left = toPay(u);
+  const inside = `${dot(u.emi ? 'EMI' : 'Bills')}<span><b>${esc(u.name)}</b><span class="tag ${tone}">${icon(tone ? 'warn' : 'clock')}${text}</span>${!u.emi ? '' : left > 0 ? `<span class="sm mut" style="display:block;margin-top:4px">${left} left, ends ${monthName(lastEmi(u))}</span>` : '<span class="sm link">When is your last EMI?</span>'}</span><span class="end"><span class="amt">${money(u.amt, u.cur)}</span><br><span class="sm mut">${fmt(u.due, {day: 'numeric', month: 'short'})}</span></span>`;
+  return u.emi ? `<button class="row" data-do="loan" data-v="${esc(u.key)}">${inside}</button>` : `<div class="row">${inside}</div>`;
 }
 function txRow(e, dated) {
   const plus = isIn(e) || e.type === 'REFUND', off = isDue(e) || e.type === 'IGNORED' || e.type === 'TRANSFER';
-  const label = isDue(e) ? 'Payment reminder' : e.type === 'CASH' ? e.cat + (plan.ids[e.id] === 1 ? ', cash, not needed' : ', paid in cash') : e.type === 'IGNORED' ? 'Ignored' : e.type === 'TRANSFER' ? 'Transfer, not counted' : e.cat + (plan.ids[e.id] === 1 ? ', not needed' : '');
+  const label = isDue(e) ? 'Payment reminder' : e.type === 'CASH' ? e.cat + ', paid in cash' : e.type === 'IGNORED' ? 'Ignored' : e.type === 'TRANSFER' ? 'Transfer, not counted' : e.cat + (e.bank && data.accounts.length > 1 ? ', ' + e.bank : '');
   const n = days(e.time), more = dated ? (n === 0 ? 'Today' : n === -1 ? 'Yesterday' : fmt(e.time, {day: 'numeric', month: 'short'})) : fmt(e.time, {hour: '2-digit', minute: '2-digit'});
   return `<button class="row" data-do="open" data-v="${esc(e.id)}">${eIcon(e)}<span><b>${esc(e.party || 'Unknown')}</b><span class="sm mut">${esc(label)}</span></span><span class="end"><span class="amt ${off ? 'mut' : plus ? 'plus' : ''}">${off ? '' : plus ? '+' : '−'}${money(e.amt, e.cur)}</span><br><span class="sm mut">${more}</span></span></button>`;
 }
@@ -216,38 +216,18 @@ const byAmount = o => Object.entries(o).sort((a, b) => (b[1].amt || b[1]) - (a[1
 const setRow = (act, ic, tone, title, sub, on) => `<button class="row" data-do="${act}" ${act === 'feedback' ? 'data-v=""' : act === 'currency' ? 'data-v="mine"' : ''} ${on === undefined ? '' : `role="switch" aria-checked="${on}"`}>${dot(ic, tone)}<span><b>${title}</b><span class="sm mut">${sub}</span></span>${on === undefined ? `<span class="go2">${icon('next')}</span>` : '<span class="sw"></span>'}</button>`;
 
 const views = {
-  welcome: () => `<div class="hello"><div class="art" aria-hidden="true"><p>Salary deposit<br>Amount: ${full(65e5, cur)}</p><p>EMI of ${full(115e4, cur)} is due on 15 Jan</p><p><span>Balance this month</span><span class="num">${full(2035e3, cur, true)}</span></p></div>
-    <h1>See where your money goes, and save more</h1><p class="mut">${esc(state.name)} reads the messages your bank already sends you and adds up your salary, spending and EMIs. Then it finds payments you could stop.</p>
+  welcome: () => `<div class="hello"><div class="art" aria-hidden="true"><p>Salary deposit<br>Amount: ${full(65e5, cur)}</p><p>EMI of ${full(115e4, cur)} is due on 15 Jan</p><p><span>Total balance</span><span class="num">${full(5350e3, cur, true)}</span></p></div>
+    <h1>All your money in one simple app</h1><p class="mut">${esc(state.name)} reads the messages your bank already sends you and shows your balance in every bank, your spending and your EMIs.</p>
     <div style="margin:12px 0"><div class="row">${dot('msg', 'blue')}<span><b>Bank messages only</b><span class="sm mut">OTPs and personal chats are skipped</span></span></div><div class="row">${dot('lock', 'green')}<span><b>Stays on your phone</b><span class="sm mut">The app has no internet access</span></span></div>${setRow('currency', 'coin', 'gold', 'Your currency', esc(curName(state.home)) + ', ' + state.home)}</div>
     ${state.canRead ? '<p class="sm mut" style="margin-bottom:8px">If you allow it, the app looks through the last 12 months of SMS on this phone to find bank messages. Nothing is read before you say yes.</p><button class="btn go" data-do="askRead">Allow bank messages</button><button class="btn txt" data-do="paste">Add messages myself</button>' : '<p class="sm mut" style="margin-bottom:8px">This app can’t open your messages. It sees only what you paste or share into it.</p><button class="btn go" data-do="paste">Add a bank message</button>'}
     <button class="btn txt" data-do="sample">Try it with sample data</button></div>`,
 
-  home() {
-    const soon = data.upcoming.filter(u => days(u.due) <= 35).slice(0, 2);
-    return `<section class="stage${flat ? ' plain' : ''}">${bar(esc(state.name))}<div id="slot"></div><p class="hint"></p><button class="ico eye" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></section>${sampleNote().replace('class="note"', 'class="note low"')}
-      <div class="tabs" role="group" aria-label="Cards and wallet"></div><div id="under"></div>`
-      + (soon.length ? head('Coming up', '<button data-tab="emis">See all</button>') + card(soon.map(upcomingRow).join('')) : '');
-  },
-
-  savings() {
-    const t = totals(0), goal = plan.goal[cur], list = openIdeas(), cut = cutRows(), judge = toJudge(), no = unneeded(0), before = unneeded(-1), cost = sum(list, () => true);
-    const due = data.upcoming.filter(u => u.cur === cur && u.due < monthStart(1) && u.status !== 'check'), owed = sum(due, () => true);
-    const past = [-1, -2, -3, -4, -5].map(n => ({n, t: totals(n)})).filter(m => m.t.in), top = Math.max(1, ...past.map(m => m.t.saved));
-    return bar('Savings') + sampleNote() + `<section class="card pad"><p class="mut">${t.in ? t.saved >= 0 ? 'Balance in ' + fmt(monthStart(0), {month: 'long'}) : 'Spent more than came in this month' : 'Balance in ' + fmt(monthStart(0), {month: 'long'})}</p>
-      ${t.in ? `<p class="num big" style="font-size:36px">${money(Math.abs(t.saved), cur, true)}</p>${goalLine(t.saved)}` : '<p style="margin-top:4px">No salary or other money in this month yet, so there is nothing to compare your spending with.</p>'}
-      ${t.in && owed ? `<p class="mut" style="margin-top:8px">${money(owed, cur, true)} in EMIs and bills is still due this month.</p>` : ''}${t.put ? `<p class="mut" style="margin-top:8px">This includes ${money(t.put, cur, true)} you put into investments.</p>` : ''}
-      <button class="btn ${goal ? '' : 'go'}" data-do="goal">${goal ? 'Change my goal' : 'Set a monthly goal'}</button></section>`
-      + (list.length ? head('Could you stop these?') + `<p class="mut lead">Together they cost ${money(cost, cur, true)} a month, or ${money(cost * 12, cur, true)} a year.</p>` + card(list.slice(0, 5).map(ideaRow).join('')) : '')
-      + (judge.length ? head('Did you need these?') + card(judge.map(e => `<div class="row ask">${eIcon(e)}<span><b>${esc(e.party || 'Unknown')}</b><span class="sm mut">${esc(e.cat)}, ${days(e.time) === 0 ? 'today' : fmt(e.time, {day: 'numeric', month: 'short'})}</span></span><span class="end amt">${money(e.amt, cur)}</span><span class="pair"><button data-do="judge" data-v="0${esc(e.id)}">Yes</button><button data-do="judge" data-v="1${esc(e.id)}">No, I didn’t</button></span></div>`).join('')) : '')
-      + (cut ? head('You decided to stop') + card(cut) : '')
-      + (no.length ? head('Not needed this month') + `<p class="mut lead">${money(sum(no, () => true), cur)} in ${no.length === 1 ? '1 payment' : no.length + ' payments'}${before.length ? `. ${fmt(monthStart(-1), {month: 'long'})} had ${money(sum(before, () => true), cur)}` : ''}.</p>` + card(no.slice(0, 6).map(e => txRow(e, true)).join('')) : '')
-      + (!list.length && !judge.length && !cut && !no.length ? nothing('goal', 'Nothing to cut right now', 'When the app finds a payment that repeats, or many small ones, it shows here.') : '')
-      + (past.length ? head('Balance each month') + card(past.map(m => `<div class="row">${dot('goal', m.t.saved >= 0 ? 'green' : 'rose')}<span><span style="display:flex;justify-content:space-between;gap:12px"><b>${fmt(monthStart(m.n), {month: 'long'})}</b><span class="amt">${money(m.t.saved, cur, true)}</span></span><span class="meter"><i style="--w:${state.hidden ? 0 : Math.max(0, m.t.saved / top * 100)}%"></i></span></span></div>`).join('')) : '');
-  },
+  home: () => `<section class="stage${flat ? ' plain' : ''}">${bar(esc(state.name))}<div id="slot"></div><p class="hint"></p><button class="ico eye" data-do="hide" aria-label="${state.hidden ? 'Show amounts' : 'Hide amounts'}">${icon(state.hidden ? 'shut' : 'eye')}</button></section>${sampleNote().replace('class="note"', 'class="note low"')}
+      <div class="tabs" role="group" aria-label="Cards and wallet"></div><div id="under"></div>`,
 
   activity() {
     const q = query.trim().toLowerCase();
-    const list = data.entries.concat(cashEntries()).sort((a, b) => b.time - a.time).filter(e => e.cur === cur && (filter === 'all' || filter === 'in' && (isIn(e) || e.type === 'REFUND') || filter === 'spend' && (e.type === 'EXPENSE' || e.type === 'CASH') || filter === 'emi' && (e.type === 'EMI_PAID' || e.type === 'EMI_DUE') || filter === 'move' && e.type === 'TRANSFER')
+    const list = data.entries.concat(cashEntries()).sort((a, b) => b.time - a.time).filter(e => e.cur === cur && (!only || e.bank === only.bank && e.acct && (only.acct.endsWith(e.acct) || e.acct.endsWith(only.acct))) && (filter === 'all' || filter === 'in' && (isIn(e) || e.type === 'REFUND') || filter === 'spend' && (e.type === 'EXPENSE' || e.type === 'CASH') || filter === 'emi' && (e.type === 'EMI_PAID' || e.type === 'EMI_DUE') || filter === 'move' && e.type === 'TRANSFER')
       && (!cat || e.cat === cat && (e.type === 'EXPENSE' || e.type === 'CASH') && e.time >= monthStart(month) && e.time < monthStart(month + 1)) && (!q || (e.party + ' ' + e.cat + ' ' + e.bank + ' ' + e.body).toLowerCase().includes(q)));
     let last = '', out = '';
     for (const e of list.slice(0, shown)) {
@@ -256,48 +236,49 @@ const views = {
       out += txRow(e);
     }
     if (last) out += '</div>';
-    return bar('Activity') + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
-      <div class="chips" role="group" aria-label="Show">${cat ? `<button data-do="uncat" aria-pressed="true"><span>${esc(cat)}, ${fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
+    return `<header class="bar back"><button class="ico" data-do="up" aria-label="Back">${icon('back')}</button><h1>Payments</h1>${curButton()}</header>` + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
+      <div class="chips" role="group" aria-label="Show">${cat || only ? `<button data-do="uncat" aria-pressed="true"><span>${only ? esc(only.bank + ' ' + only.acct) : esc(cat) + ', ' + fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
       <div id="list">${out || nothing('search', 'Nothing found', 'Try another filter, search or currency.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
   },
 
-  insights() {
+  spending() {
     const t = totals(month), before = totals(month - 1), first = data.entries.length ? data.entries[data.entries.length - 1].time : state.now;
     const months = [-5, -4, -3, -2, -1, 0].map(n => ({n, spent: totals(n).spent})), top = Math.max(...months.map(m => m.spent), 1);
     const full_ = months.filter(m => m.n < 0 && monthStart(m.n + 1) > first && m.spent), avg = full_.length > 1 ? full_.reduce((s, m) => s + m.spent, 0) / full_.length : 0;
-    const cats = byAmount(t.cats), shops = byAmount(t.shops).slice(0, 5), diff = t.spent - before.spent;
+    const cats = byAmount(t.cats), again = repeats(), diff = t.spent - before.spent;
     const seen = first < monthStart(month), pct = before.spent ? Math.round(Math.abs(diff) / before.spent * 100) : 0;
     const h = v => Math.max(v / top * 88, v ? 2 : 0) + '%';
-    return bar('Insights') + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
+    return bar('Spending') + sampleNote() + `<section class="card pad"><p class="mut">Spent in ${fmt(monthStart(month), {month: 'long', year: 'numeric'})}</p><p class="num big" style="font-size:36px">${money(t.spent, cur, true)}</p>
       <p class="mut" style="min-height:1.4em">${seen && before.spent ? (pct ? `${pct}% ${diff > 0 ? 'more' : 'less'} than ${fmt(monthStart(month - 1), {month: 'long'})}${month === 0 ? ', and the month isn’t over' : ''}` : 'About the same as ' + fmt(monthStart(month - 1), {month: 'long'})) : ''}</p>
       <div class="cols" role="group" aria-label="Spending in each month. Choose a month to see it.">${months.map(m => `<button data-do="pick" data-v="${m.n}" aria-pressed="${m.n === month}" aria-label="${fmt(monthStart(m.n), {month: 'long'})}, ${money(m.spent, cur, true)}"><i style="--h:${h(m.spent)}"></i></button>`).join('')}${avg ? `<u style="--h:${h(avg)}"></u>` : ''}</div>
       <div class="mons" aria-hidden="true">${months.map(m => m.n === month ? `<b>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</b>` : `<span>${fmt(monthStart(m.n), {month: 'short'}).slice(0, 3)}</span>`).join('')}</div>
       <p class="sm mut" style="margin-top:12px">Tap a month to see it.${avg ? ` The dashed line is your average full month, ${money(avg, cur, true)}.` : ''}</p></section>`
-      + (cats.length ? head('Categories') + card(cats.map(([c, a]) => catRow(c, a, cats[0][1], seen && before.list.length ? before.cats[c] || 0 : undefined)).join('')) + (t.back ? `<p class="sm mut" style="margin:10px 20px 0">${money(t.back, cur)} in refunds is taken off the total above, not off a category.</p>` : '') : nothing('chart', 'No spending this month', 'Choose another month above.'))
-      + (shops.length ? head('Where you paid most') + card(shops.map(([p, x]) => `<div class="row">${dot(x.cat)}<span><b>${esc(p)}</b><span class="sm mut">${x.n} ${x.n === 1 ? 'payment' : 'payments'}</span></span><span class="end amt">${money(x.amt, cur)}</span></div>`).join('')) : '')
-      + (t.in ? head('Money in') + card(t.list.filter(isIn).map(e => txRow(e, true)).join('')) : '');
+      + `<div class="card trio">${[['Money in', t.in, 'in'], ['EMIs', t.emi, 'emi'], ['Payments', null, 'all']].map(([k, a, f]) => `<button data-do="goto" data-v="${f}"><span class="sm mut">${k}</span><b class="num">${a === null ? 'See all' : state.hidden || Math.max(t.in, t.emi) < 1e8 ? money(a, cur, true) : num(a, cur, true)}</b></button>`).join('')}</div>`
+      + (cats.length ? head('What you bought') + card(cats.map(([c, a]) => catRow(c, a, cats[0][1])).join('')) + (t.back ? `<p class="sm mut" style="margin:10px 20px 0">${money(t.back, cur)} in refunds is taken off the total above, not off a group.</p>` : '') : nothing('chart', 'No spending this month', 'Choose another month above.') + others())
+      + (t.put ? `<p class="sm mut" style="margin:10px 20px 0">${money(t.put, cur, true)} put into investments isn’t counted as spending.</p>` : '')
+      + (month === 0 && again.length ? head('Payments that repeat') + `<p class="mut lead">They cost ${money(sum(again, () => true), cur, true)} a month. Do you still use them all?</p>` + card(again.slice(0, 6).map(x => `<button class="row" data-do="find" data-v="${esc(x.name)}">${dot(x.cat)}<span><b>${esc(x.name)}</b><span class="sm mut">${x.why}</span></span><span class="end"><span class="amt">${money(x.amt, cur)}</span><br><span class="sm mut">a month</span></span></button>`).join('')) : '');
   },
 
   emis() {
-    const emis = data.upcoming.filter(u => u.emi), bills = data.upcoming.filter(u => !u.emi), per = {};
+    const list = coming(), emis = list.filter(u => u.emi), bills = list.filter(u => !u.emi), per = {};
     for (const u of emis) per[u.cur] = (per[u.cur] || 0) + u.amt;
-    const past = data.entries.filter(e => e.type === 'EMI_PAID').slice(0, 24);
-    return bar('EMIs and bills', '') + sampleNote()
-      + (emis.length ? `<section class="card pad"><p class="mut">EMIs each month</p>${Object.entries(per).map(([c, a]) => `<p class="num big" style="font-size:36px;margin-top:4px">${money(a, c, true)}</p>`).join('')}<p class="mut" style="margin-top:6px">${emis.length === 1 ? '1 loan' : emis.length + ' loans'}</p></section>` + head('Next EMIs') + card(emis.map(upcomingRow).join('')) : nothing('EMI', 'No EMIs found', 'When your bank sends an EMI or loan message, it shows here.'))
+    const past = data.entries.filter(e => e.type === 'EMI_PAID').slice(0, 6);
+    return bar('EMIs', '') + sampleNote()
+      + (emis.length ? `<section class="card pad"><p class="mut">EMIs each month</p>${Object.entries(per).map(([c, a]) => `<p class="num big" style="font-size:36px;margin-top:4px">${money(a, c, true)}</p>`).join('')}<p class="mut" style="margin-top:6px">${emis.length === 1 ? '1 loan' : emis.length + ' loans'}</p></section>` + emis.map(warning).join('') + head('Your loans') + card(emis.map(upcomingRow).join('')) : nothing('EMI', 'No EMIs found', 'When your bank sends an EMI or loan message, it shows here.'))
       + (bills.length ? head('Bills to pay') + card(bills.map(upcomingRow).join('')) : '')
       + head('Reminders') + card(setRow('reminders', 'bell', 'gold', 'Remind me before a due date', 'Three days before, and on the day', state.reminders))
-      + (past.length ? head('Paid') + card(past.map(e => txRow(e, true)).join('')) : '');
+      + (past.length ? head('Paid lately') + card(past.map(e => txRow(e, true)).join('')) : '');
   },
 
   settings: () => `<header class="bar back"><button class="ico" data-do="leave" aria-label="Back">${icon('back')}</button><h1>Settings</h1></header>
     ${head('Security')}${card(setRow('lock', 'lock', 'blue', 'App lock', 'Open with fingerprint, face or phone PIN', state.lock) + setRow('hide', 'shut', 'blue', 'Hide amounts', 'Show dots in place of numbers', state.hidden))}
     ${head('Money')}${card(setRow('currency', 'coin', 'gold', 'My currency', esc(curName(state.home)) + ', ' + state.home))}
     ${head('Messages')}${card((state.canRead ? setRow(state.granted ? 'appSettings' : 'askRead', 'msg', 'green', state.granted ? 'Reading bank messages' : 'Allow bank messages', state.granted ? 'The last 12 months, each time you open the app' : 'Needed to find your salary, spending and EMIs') : '') + setRow('paste', 'add', 'green', 'Add a message', 'Paste it, or use Share in your messages app') + setRow('reminders', 'bell', 'green', 'EMI and bill reminders', 'Three days before, and on the day', state.reminders))}
-    ${head('Help')}${card(setRow('feedback', 'help', 'violet', 'Send feedback', 'You see the text before it is sent') + setRow('sample', 'star', 'violet', 'Sample data', 'Show made-up messages in place of yours', state.sample) + setRow('wipe', 'bin', 'rose', 'Delete what I added', 'Added messages, cash, savings goal and corrections. Your SMS stays'))}
+    ${head('Help')}${card(setRow('feedback', 'help', 'violet', 'Send feedback', 'You see the text before it is sent') + setRow('sample', 'star', 'violet', 'Sample data', 'Show made-up messages in place of yours', state.sample) + setRow('wipe', 'bin', 'rose', 'Delete what I added', 'Added messages, cash, balances and corrections. Your SMS stays'))}
     ${head('Privacy')}<p style="margin:0 20px">Everything is worked out on this phone. The app has no internet permission, so it cannot send your messages anywhere. Feedback goes out only through an app you pick.</p><p class="sm mut" style="margin:12px 20px 0">${esc(state.name)} test version ${esc(state.version)}. Not a bank, and not connected to your bank.</p>`,
 };
 
-/** What each card and the wallet say. The month is always there, then the accounts in this currency, then the cash. */
+/** What each card and the wallet say. The total is always there, then the accounts in this currency, then the cash. */
 const STYLES = [
   {colors: ['#0a2a9c', '#1c55f0', '#0b1f74'], foil: '#8fb2ff', edge: '#7fa4ff', rim: 0x9db8ff, bar: '#ffffff', pattern: 'rose', seed: 11, glow: '#2c62ff'},
   {colors: ['#15161b', '#34363f', '#0c0d10'], foil: '#c9a65a', edge: '#b8934a', rim: 0xe0b860, bar: '#f3cf83', pattern: 'hills', seed: 23, glow: '#b98a35'},
@@ -306,11 +287,11 @@ const STYLES = [
 ];
 const minus = e => ['EXPENSE', 'EMI_PAID', 'CASH'].includes(e.type);
 function wallet() {
-  const t = totals(month), left = t.saved, title = !t.in ? 'Paid out this month' : left < 0 ? 'Spent more than came in' : 'Balance', big = byAmount(t.cats).slice(0, 4);
-  const list = [{key: 'month', name: month === 0 ? 'This month' : fmt(monthStart(month), {month: 'long'}), right: fmt(monthStart(month), {month: 'long', year: 'numeric'}), label: title, amt: Math.abs(t.in ? left : t.emi + t.spent), whole: true, t, backTitle: 'Where it went', rows: big.map(([c, a]) => [c, money(a, cur, true), a / big[0][1]])}];
-  for (const a of data.accounts.filter(x => x.cur === cur).slice(0, 3)) {
-    const last = data.entries.filter(e => e.acct === a.acct && e.bank === a.bank && e.cur === cur && (minus(e) || isIn(e) || e.type === 'REFUND')).slice(0, 4);
-    list.push({key: a.bank + a.acct + a.cur, name: a.bank || 'Bank account', right: '•••• ' + a.acct, label: 'Balance on ' + fmt(a.time, {day: 'numeric', month: 'short'}), amt: a.bal, last, backTitle: 'Latest payments', rows: last.map(e => [e.party || e.cat, (minus(e) ? '−' : '+') + money(e.amt, e.cur, true)])});
+  const all = banks(), known = all.filter(a => a.bal !== null && !a.off), cash = Math.max(0, cashLeft(cur)), rows = known.slice(0, 3).map(a => [a.bank, a.bal]).concat([['Cash in hand', cash]]), top = Math.max(1, ...rows.map(x => x[1]));
+  const list = [{key: 'all', name: 'All together', right: fmt(now(), {day: 'numeric', month: 'long'}), label: 'Total balance', amt: total(all), backTitle: 'Where it is', rows: rows.map(([n, a]) => [n, money(a, cur, true), Math.max(0, a / top)])}];
+  for (const a of all.slice(0, 3)) {
+    const last = data.entries.filter(e => e.bank === a.bank && e.cur === cur && e.acct && (a.acct.endsWith(e.acct) || e.acct.endsWith(a.acct)) && (minus(e) || isIn(e) || e.type === 'REFUND')).slice(0, 4), day = fmt(a.time, {day: 'numeric', month: 'short'});
+    list.push({key: a.key, a, name: a.bank || 'Bank account', right: a.acct ? '•••• ' + a.acct : '', label: a.bal === null ? 'Balance' : a.moved ? 'Balance, worked out' : (a.own ? 'Balance you typed on ' : 'Balance on ') + day, amt: a.bal, last, backTitle: 'Latest payments', rows: last.map(e => [e.party || e.cat, (minus(e) ? '−' : '+') + money(e.amt, e.cur, true)])});
   }
   list.forEach((c, i) => { c.style = STYLES[i]; });
   return list;
@@ -319,7 +300,7 @@ const cashCard = {key: 'cash', name: 'Cash'};
 const shorten = (s, n) => s.length > n ? s.slice(0, n - 1).trim() + '…' : s;
 /** How a card is drawn. The numbers are places on a card that is 1600 wide and 1009 high. */
 function faceOf(c) {
-  const f = ({write, chip}) => { write(shorten(c.name, 22), 92, 160, 74, 700); write(c.right, 1508, 158, 58, 500, 'right', .85); chip(92, 330); write(c.label, 92, 770, 52, 500, 'left', .85); const w = write(sign(cur), 92, 912, 76, 600), n = state.hidden ? '••••' : (c.amt < 0 ? '−' : '') + num(Math.abs(c.amt), cur, c.whole); write(n, 92 + w + 26, 912, n.length > 12 ? 104 : 148, 700); };
+  const f = ({write, chip}) => { write(shorten(c.name, 22), 92, 160, 74, 700); write(c.right, 1508, 158, 58, 500, 'right', .85); chip(92, 330); write(c.label, 92, 770, 52, 500, 'left', .85); if (c.amt === null) { write('Not known yet', 92, 912, 104, 700); return; } const w = write(sign(cur), 92, 912, 76, 600), n = state.hidden ? '••••' : (c.amt < 0 ? '−' : '') + num(Math.abs(c.amt), cur, Math.abs(c.amt) >= 1e9); write(n, 92 + w + 26, 912, n.length > 12 ? 104 : 148, 700); };
   f.pattern = true; return f;
 }
 const backOf = c => ({write, bar}) => { write(c.backTitle, 92, 160, 68, 700); if (!c.rows.length) write('Nothing here yet', 92, 330, 60, 500, 'left', .85); c.rows.forEach(([a, b, part], i) => { const y = 320 + i * 172; write(shorten(a, 25), 92, y, 60, 500); write(b, 1508, y, 60, 700, 'right'); if (part !== undefined && !state.hidden) { bar(92, y + 34, 1416, 14, false); bar(92, y + 34, Math.max(14, 1416 * part), 14, true); } }); };
@@ -329,23 +310,24 @@ function under(back) {
   const list = wallet(), c = picked === 'cash' ? cashCard : list.find(x => x.key === picked) || list[0], el = $('#under');
   if (!el) return;
   $('.stage').style.setProperty('--glow', c.style ? c.style.glow : '#a35a2a');
-  $('.tabs').innerHTML = [list[0], cashCard, ...list.slice(1)].map(x => `<button data-do="front" data-v="${esc(x.key)}" aria-pressed="${x.key === c.key}">${esc(shorten(x.name, 18))}</button>`).join('') + (data.accounts.filter(a => a.cur === cur).length > 3 ? '<button data-do="accounts">All accounts</button>' : '');
+  $('.tabs').innerHTML = [list[0], cashCard, ...list.slice(1)].map(x => `<button data-do="front" data-v="${esc(x.key)}" aria-pressed="${x.key === c.key}">${esc(shorten(x.name, 18))}</button>`).join('') + (banks().length > 3 ? '<button data-do="accounts">All banks</button>' : '');
   $('.hint').textContent = flat ? '' : c.key !== 'cash' ? 'Drag to turn. Tap to flip.' : state.hidden || cashLeft(cur) < 1000 ? 'Drag to turn.' : 'Tap a note to see it. Drag to turn.';
-  if (stage) stage.canvas.setAttribute('aria-label', c.key === 'cash' ? `Wallet with ${money(cashLeft(cur), cur)} in cash` : `${c.name} card, ${back ? 'back' : 'front'}. ${c.label}: ${money(c.amt, cur, c.whole)}`);
+  if (stage) stage.canvas.setAttribute('aria-label', c.key === 'cash' ? `Wallet with ${money(cashLeft(cur), cur)} in cash` : `${c.name} card, ${back ? 'back' : 'front'}. ${c.label}: ${c.amt === null ? 'not known' : money(c.amt, cur, c.whole)}`);
   const box = html => `<div class="card pad info">${html}</div>`;
-  if (c.key === 'month') {
-    const any = c.t.list.some(e => !isDue(e) && e.type !== 'IGNORED');
-    const found = openIdeas(), cost = sum(found, () => true), goal = c.t.in && goalLine(c.t.saved);
-    const save = month !== 0 ? '' : `<button class="card pad saver" data-tab="savings">${goal || `<b>Set a monthly savings goal</b>`}${cost ? `<span class="cutline">${icon('cut')}<span>You could stop <b>${money(cost, cur, true)}</b> of payments a month</span></span>` : ''}${icon('next')}</button>`;
-    el.innerHTML = (any ? save : '') + monthBar() + (any ? `<div class="card trio">${[['Spent', c.t.spent, 'spend'], ['EMIs', c.t.emi, 'emi'], ['Money in', c.t.in, 'in']].map(([k, a, f]) => `<button data-do="goto" data-v="${f}"><span class="sm mut">${k}</span><b class="num">${state.hidden || Math.max(c.t.spent, c.t.emi, c.t.in) < 1e8 ? money(a, cur, true) : num(a, cur, true)}</b></button>`).join('')}</div>` : nothing('inbox', 'Nothing in this month', `No payments in ${esc(curName(cur))} were found in your bank messages for this month.`) + others());
-    if (flat && c.rows.length) el.innerHTML += head('Where it went') + card(byAmount(c.t.cats).slice(0, 4).map(([n, a], i, all) => catRow(n, a, all[0][1])).join(''));
+  if (c.key === 'all') {
+    const t = totals(0), next = coming().find(u => u.emi && u.cur === cur), missing = banks().filter(a => a.bal === null && !a.off);
+    el.innerHTML = (next ? warning(next) : '')
+      + missing.slice(0, 2).map(a => `<div class="warn info" role="note">${icon('add')}<span><b>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''} isn’t in the total</b>Its messages don’t say the balance.<button data-do="balance" data-v="${esc(a.key)}">Type the balance</button></span></div>`).join('')
+      + card(`<button class="row" data-tab="spending">${dot('Shopping')}<span><b>Spent this month</b><span class="sm mut">${byAmount(t.cats).length ? 'Most on ' + esc(byAmount(t.cats)[0][0]).toLowerCase() : 'Nothing yet'}</span></span><span class="end amt">${money(t.spent, cur)}</span></button>`
+        + (next ? `<button class="row" data-tab="emis">${dot('EMI')}<span><b>Next EMI</b><span class="sm mut">${esc(next.name)}</span></span><span class="end"><span class="amt">${money(next.amt, cur)}</span><br><span class="sm mut">${fmt(next.due, {day: 'numeric', month: 'short'})}</span></span></button>` : ''))
+      + (t.list.length ? '' : others());
   } else if (c.key === 'cash') {
     const outs = data.entries.filter(e => isCash(e) && e.cur === cur).slice(0, 3).map(e => ({time: e.time, html: txRow({...e, type: 'REFUND', cat: 'Cash', party: 'Cash withdrawal'}, true).replace('Refund</span>', 'From your bank message</span>')}));
-    const own = book.list.filter(p => p.cur === cur).map(p => ({time: p.time, html: p.kind === 'pay' ? txRow({...p, id: 'cash:' + p.id, type: 'CASH', party: p.name}, true) : `<button class="row" data-do="open" data-v="cash:${esc(p.id)}">${dot('tick', 'blue')}<span><b>You counted your cash</b><span class="sm mut">The wallet starts from this</span></span><span class="end"><span class="amt mut">${money(p.amt, cur)}</span><br><span class="sm mut">${days(p.time) === 0 ? 'Today' : fmt(p.time, {day: 'numeric', month: 'short'})}</span></span></button>`}));
+    const own = book.list.filter(p => p.cur === cur).map(p => ({time: p.time, html: p.kind === 'pay' ? txRow({...p, id: 'cash:' + p.id, type: 'CASH', party: p.name}, true) : `<button class="row" data-do="open" data-v="cash:${esc(p.id)}">${dot('tick', 'blue')}<span><b>You set your cash in hand</b><span class="sm mut">The wallet starts from this</span></span><span class="end"><span class="amt mut">${money(p.amt, cur)}</span><br><span class="sm mut">${days(p.time) === 0 ? 'Today' : fmt(p.time, {day: 'numeric', month: 'short'})}</span></span></button>`}));
     const rows = outs.concat(own).sort((a, b) => b.time - a.time).slice(0, 4);
-    el.innerHTML = `<div class="two side"><button class="btn go" data-do="cashPay">I paid cash</button><button class="btn" data-do="cashCount">Count my cash</button></div>` + (rows.length ? `<div style="height:12px"></div>` + card(rows.map(x => x.html).join('')) : '<p class="mut" style="margin:16px 20px 0">When you take out cash, your bank’s message puts it in this wallet. If you already carry some, count it first.</p>');
-  } else el.innerHTML = c.last.length ? card(c.last.slice(0, 3).map(e => txRow(e, true)).join('')) : box('<p class="mut">No payments found for this account.</p>');
-  if (!state.canRead && c.key === 'month') el.innerHTML += '<div style="padding:0 16px"><button class="btn" data-do="paste">Add a bank message</button></div>';
+    el.innerHTML = `<div class="two side"><button class="btn go" data-do="cashPay">I paid cash</button><button class="btn" data-do="cashCount">Edit cash in hand</button></div>` + (rows.length ? `<div style="height:12px"></div>` + card(rows.map(x => x.html).join('')) : '<p class="mut" style="margin:16px 20px 0">When you take out cash, your bank’s message puts it in this wallet. If you already carry some, tap “Edit cash in hand”.</p>');
+  } else el.innerHTML = `<div class="two side"><button class="btn" data-do="balance" data-v="${esc(c.key)}">${c.amt === null ? 'Type the balance' : 'Edit balance'}</button><button class="btn" data-do="bank" data-v="${esc(c.key)}">All payments</button></div>${c.a.off ? '<p class="mut" style="margin:12px 20px 0">Not counted in your total.</p>' : ''}<div style="height:12px"></div>` + (c.last.length ? card(c.last.slice(0, 3).map(e => txRow(e, true)).join('')) : box('<p class="mut">No payments found for this account.</p>'));
+  if (!state.canRead && c.key === 'all') el.innerHTML += '<div style="padding:0 16px"><button class="btn" data-do="paste">Add a bank message</button></div>';
 }
 
 // The cards are pictures, so their letters have to be there before they are drawn.
@@ -354,7 +336,7 @@ Promise.all(['500 20px Figtree', '700 20px "Playfair Display"', '900 20px "Playf
 /** Puts the 3D cards on the page. They are kept between pages, because making them takes a phone a moment. */
 function show3d() {
   const slot = $('#slot'), list = wallet(), cash = state.hidden ? null : Math.max(0, cashLeft(cur)), key = cur + list.map(c => c.key).join('|');
-  if (picked !== 'cash' && !list.some(c => c.key === picked)) picked = 'month';
+  if (picked !== 'cash' && !list.some(c => c.key === picked)) picked = 'all';
   const at = picked === 'cash' ? list.length : list.findIndex(c => c.key === picked);
   const looks = list.map(c => JSON.stringify([c.name, c.right, c.label, c.amt, c.rows, state.hidden]));
   if (!flat && stage && stage.key !== key) { stage.view.stop(); stage.canvas.remove(); stage = null; }
@@ -363,12 +345,12 @@ function show3d() {
     const canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); slot.append(canvas);
     try {
       const mine = {canvas, key, looks, cash, n: list.length, at: 0};
-      mine.view = window.Wallet3D(canvas, {cards: list.map(c => ({style: c.style, front: faceOf(c), back: backOf(c)})), cash, code: cur, changed(id, back) { mine.at = id; picked = id === mine.n ? 'cash' : (wallet()[id] || {key: 'month'}).key; under(back); },
+      mine.view = window.Wallet3D(canvas, {cards: list.map(c => ({style: c.style, front: faceOf(c), back: backOf(c)})), cash, code: cur, changed(id, back) { mine.at = id; picked = id === mine.n ? 'cash' : (wallet()[id] || {key: 'all'}).key; under(back); },
         failed(lost) { mine.view.stop(); canvas.remove(); if (stage === mine) stage = null; if (!lost) flat = true; if ($('#slot')) render(true); }});
       stage = mine;
     } catch (no3d) { canvas.remove(); flat = true; $('.stage').classList.add('plain'); }
   }
-  if (flat) { const c = list[at]; slot.innerHTML = `<div class="flatcard" style="--a:${c ? c.style.colors[0] : '#4a2412'};--b:${c ? c.style.colors[1] : '#7a3d1e'}"><p>${esc(c ? c.name : 'Cash')}<span>${esc(c ? c.right : '')}</span></p><p>${esc(c ? c.label : 'In your wallet')}</p><p class="num">${money(c ? c.amt : cashLeft(cur), cur, c && c.whole)}</p></div>`; return; }
+  if (flat) { const c = list[at]; slot.innerHTML = `<div class="flatcard" style="--a:${c ? c.style.colors[0] : '#4a2412'};--b:${c ? c.style.colors[1] : '#7a3d1e'}"><p>${esc(c ? c.name : 'Cash')}<span>${esc(c ? c.right : '')}</span></p><p>${esc(c ? c.label : 'In your wallet')}</p><p class="num">${c && c.amt === null ? 'Not known yet' : money(c ? c.amt : cashLeft(cur), cur)}</p></div>`; return; }
   if (stage.canvas.parentNode !== slot) slot.append(stage.canvas);
   list.forEach((c, i) => { if (stage.looks[i] !== looks[i]) { stage.view.redraw(i, faceOf(c), backOf(c)); stage.looks[i] = looks[i]; } });
   if (stage.cash !== cash) { stage.view.fill(cash); stage.cash = cash; }
@@ -390,7 +372,7 @@ function render(keep) {
   main.classList.toggle('new', drawn !== view + loaded);
   drawn = view + loaded;
   main.scrollTop = keep ? y : 0;
-  for (const b of document.querySelectorAll('#nav button')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  for (const b of document.querySelectorAll('#nav button')) b.dataset.tab === (tab === 'activity' ? 'spending' : tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 function reload() { state = JSON.parse(app.state()); app.load(); }
 
@@ -398,7 +380,6 @@ function sheet(html) { const d = $('#sheet'); d.innerHTML = html; if (!d.open) d
 const close = () => $('#sheet').close();
 let snackTimer;
 function snack(text) { const n = $('#snack'); n.textContent = text; n.hidden = false; clearTimeout(snackTimer); snackTimer = setTimeout(() => { n.hidden = true; }, 4000); }
-const judgeButton = id => plan.ids[id] === 1 ? `<button class="btn" data-do="judge" data-v="0${esc(id)}">I did need this</button>` : `<button class="btn" data-do="judge" data-v="1${esc(id)}">I didn’t need this</button>`;
 const notice = (h, p) => sheet(`<h2>${h}</h2><p style="margin-top:8px">${p}</p><button class="btn go" data-do="close">OK</button>`);
 
 /** An amount that someone typed, in thousandths. It takes 1,200.50 and 12,5 and Arabic numbers. */
@@ -412,7 +393,6 @@ function typed(text) {
 const mask = s => s.replace(/https?:\S+/g, '[link]').replace(/[\w.-]+@[\w.-]+/g, '[address]').replace(/\+?\d{5,}/g, d => '#'.repeat(d.length)).replace(/([xX*]+)\d{3,6}/g, '$1####').replace(/((?:a\/c|acct|account|card|from|by|to|من|حساب)[^\d\n]{0,12})\d{3,6}\b(?![.,]\d)/gi, '$1####');
 
 const actions = {
-  month: v => { month += +v; render(); },
   currency: v => sheet(`<h2 tabindex="-1" autofocus>${v ? 'My currency' : 'Choose a currency'}</h2><div class="find" style="margin:12px 0 0">${icon('search')}<input type="search" id="c-q" data-mine="${v}" placeholder="Search" aria-label="Search by currency name or code"></div><div id="c-list">${curRows('', v)}</div>`),
   cur(v) {
     const code = v.slice(0, 3);
@@ -422,50 +402,61 @@ const actions = {
     app.setCurrency(code); reload();
   },
   filter: v => { filter = v; shown = 100; render(); },
-  cat: v => { from = tab; tab = 'activity'; filter = 'all'; query = ''; cat = v; shown = 100; render(); },
-  uncat: () => { cat = ''; tab = from; render(); },
+  cat: v => { only = null; from = tab; tab = 'activity'; filter = 'all'; query = ''; cat = v; shown = 100; render(); },
+  uncat: () => { cat = ''; only = null; render(); },
+  up: () => { cat = ''; only = null; query = ''; tab = from; render(); },
+  find: v => { from = tab; tab = 'activity'; cat = ''; only = null; filter = 'all'; query = v; shown = 100; render(); },
+  bank: v => { from = tab; tab = 'activity'; cat = ''; query = ''; filter = 'all'; only = banks().find(a => a.key === v) || null; shown = 100; render(); },
   more: () => { shown += 100; render(true); },
   close,
   askRead: () => app.askRead(),
   appSettings: () => app.appSettings(),
-  sample: () => { app.setSample(!state.sample); tab = 'home'; month = 0; cur = ''; picked = 'month'; reload(); render(); },
+  sample: () => { app.setSample(!state.sample); tab = 'home'; month = 0; cur = ''; picked = 'all'; reload(); render(); },
   useMine: () => { app.setSample(false); state = JSON.parse(app.state()); tab = 'home'; cur = ''; if (state.canRead && !state.granted) app.askRead(); reload(); render(); },
   pick: v => { month = +v; render(true); },
   leave: () => { tab = 'home'; render(); },
-  accounts: () => sheet(`<h2>All accounts</h2><p class="mut" style="margin-top:8px">The three with the newest messages have a card.</p><div style="margin:8px -16px 0">${data.accounts.filter(a => a.cur === cur).map(a => `<div class="row">${dot('Cash', 'blue')}<span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut">•••• ${esc(a.acct)}, ${fmt(a.time, {day: 'numeric', month: 'short'})}</span></span><span class="end amt">${money(a.bal, a.cur)}</span></div>`).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
+  accounts: () => sheet(`<h2>All banks</h2><div style="margin:8px -16px 0">${banks().map(a => `<button class="row" data-do="balance" data-v="${esc(a.key)}">${dot('Cash', 'blue')}<span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut">•••• ${esc(a.acct)}${a.off ? ', not in the total' : ''}</span></span><span class="end amt">${a.bal === null ? 'Not known' : money(a.bal, cur)}</span></button>`).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
+  balance(key) {
+    const a = banks().find(x => x.key === key); if (!a) return;
+    sheet(`<h2>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''}</h2><p class="mut" style="margin-top:8px">${a.bal === null ? 'This bank’s messages don’t say the balance. Type it once, and each new payment will change it.' : a.moved ? 'Worked out from the last known balance and the payments after it.' : a.own ? 'You typed this balance.' : 'This balance is from your bank’s message.'}</p><label>Balance now, in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${a.bal !== null && a.bal >= 0 && !state.hidden ? a.bal / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="balanceSave" data-v="${esc(key)}">Save</button><button class="btn" data-do="skip" data-v="${esc(key)}">${a.off ? 'Count it in my total' : 'Leave it out of my total'}</button><button class="btn txt" data-do="close">Cancel</button>`);
+  },
+  balanceSave(key) { const amt = typed($('#k-amt').value); if (!(amt >= 0)) { $('#k-bad').textContent = 'Type an amount, such as 500.'; return; } plan.bal[key] = {amt, time: Date.now()}; savePlan(); close(); render(true); snack('Balance saved'); },
+  skip(key) { if (plan.skip[key]) delete plan.skip[key]; else plan.skip[key] = true; savePlan(); close(); render(true); snack(plan.skip[key] ? 'Left out of your total' : 'Counted in your total'); },
+  loan(key) {
+    const u = data.upcoming.find(x => x.key === key); if (!u) return;
+    const left = toPay(u), at = left > 0 ? lastEmi(u) : monthNo(u.due), y = new Date(state.now).getFullYear(), years = Array.from({length: 31}, (_, i) => y + i), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    sheet(`<div class="mid">${dot('EMI')}<p style="font-size:34px;font-weight:700;margin-top:8px" class="num">${money(u.amt, u.cur)}</p><h2>${esc(u.name)}</h2></div><dl class="facts">${fact('Next EMI', fmt(u.due, {day: 'numeric', month: 'long', year: 'numeric'}))}${left > 0 ? fact('EMIs left', left) + fact('Last EMI', monthName(lastEmi(u))) + fact('Still to pay', money(left * u.amt, u.cur)) : ''}</dl>
+      <h2 style="margin-top:20px">${left > 0 ? 'Is the last EMI right?' : 'When is your last EMI?'}</h2><p class="mut" style="margin-top:4px">${plan.ends[key] !== undefined ? 'You typed this month.' : left > 0 ? 'This comes from your bank’s message.' : 'Your loan papers or your bank’s app show it.'}</p>
+      <div class="two"><label>Month<select id="l-m">${Array.from({length: 12}, (_, i) => `<option value="${i}" ${i === at % 12 ? 'selected' : ''}>${fmt(new Date(2026, i, 1), {month: 'long'})}</option>`).join('')}</select></label><label>Year<select id="l-y">${years.map(n => `<option ${n === Math.floor(at / 12) ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="loanSave" data-v="${esc(key)}">Save</button>${plan.ends[key] !== undefined ? `<button class="btn" data-do="loanDrop" data-v="${esc(key)}">Remove what I typed</button>` : ''}<button class="btn txt" data-do="close">Close</button>`);
+  },
+  loanSave(key) {
+    const u = data.upcoming.find(x => x.key === key), end = +$('#l-y').value * 12 + +$('#l-m').value;
+    if (end < monthNo(u.due)) { $('#k-bad').textContent = `The next EMI is in ${monthName(monthNo(u.due))}, so the last one can’t be earlier.`; return; }
+    plan.ends[key] = end; savePlan(); close(); render(true); snack('Saved');
+  },
+  loanDrop(key) { delete plan.ends[key]; savePlan(); close(); render(true); snack('Removed'); },
   front: v => { if (!flat && stage) { const i = v === 'cash' ? stage.n : wallet().findIndex(c => c.key === v); if (i === stage.at) stage.view.flip(); else stage.view.pick(i); } else { picked = v; render(true); } },
   cashPay: () => sheet(`<h2>What did you pay in cash?</h2><label>Amount in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off"></label><label>What for<input id="k-name" autocomplete="off" maxlength="40" placeholder="Such as taxi or lunch"></label><label>Category<select id="k-cat">${CASH_CATS.map(c => `<option>${c}</option>`).join('')}</select></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="cashSave" data-v="pay">Save</button><button class="btn txt" data-do="close">Cancel</button>`),
-  cashCount: () => sheet(`<h2>How much cash do you have now?</h2><p class="mut" style="margin-top:8px">The wallet starts again from what you count.</p><label>Amount in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="cashSave" data-v="count">Save</button><button class="btn txt" data-do="close">Cancel</button>`),
+  cashCount: () => sheet(`<h2>How much cash do you have in hand?</h2><label>Amount in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${state.hidden ? '' : Math.max(0, cashLeft(cur)) / 1000}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="cashSave" data-v="count">Save</button><button class="btn txt" data-do="close">Cancel</button>`),
   cashSave(kind) {
     const amt = typed($('#k-amt').value), have = cashLeft(cur), bad = t => { $('#k-bad').textContent = t; };
     if (!(amt > 0) && !(kind === 'count' && amt === 0)) { bad('Type an amount, such as 20.'); return; }
-    if (kind === 'pay' && amt > have) { bad(`Your wallet has ${money(Math.max(0, have), cur)}. If you carry more, count your cash first.`); return; }
+    if (kind === 'pay' && amt > have) { bad(`Your wallet has ${money(Math.max(0, have), cur)}. If you carry more, edit your cash in hand first.`); return; }
     const item = {id: Date.now().toString(36), kind, time: Date.now(), cur, amt};
     if (kind === 'pay') { item.cat = $('#k-cat').value; item.name = $('#k-name').value.trim() || item.cat; } else book.list = book.list.filter(p => p.kind !== 'count' || p.cur !== cur);
     book.list.push(item); saveBook(); state.now = Math.max(state.now, item.time); close(); render(true); snack(kind === 'pay' ? 'Payment saved' : 'Wallet updated');
   },
-  cashDrop(id) { delete plan.ids['cash:' + id]; savePlan(); book.list = book.list.filter(p => p.id !== id); saveBook(); close(); render(true); snack('Removed'); },
-  goal: () => sheet(`<h2>How much do you want to save each month?</h2>${(() => { const good = [-1, -2, -3].map(n => totals(n)).filter(t => t.in); return good.length ? `<p class="mut" style="margin-top:8px">Your balance was about ${money(good.reduce((s, t) => s + t.saved, 0) / good.length, cur, true)} a month lately.</p>` : ''; })()}<label>Amount in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${plan.goal[cur] && !state.hidden ? plan.goal[cur] / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="goalSave">Save</button>${plan.goal[cur] ? '<button class="btn" data-do="goalDrop">Remove my goal</button>' : ''}<button class="btn txt" data-do="close">Cancel</button>`),
-  goalSave() { const amt = typed($('#k-amt').value); if (!(amt > 0)) { $('#k-bad').textContent = 'Type an amount, such as 500.'; return; } plan.goal[cur] = amt; savePlan(); close(); render(true); snack('Goal saved'); },
-  goalDrop() { delete plan.goal[cur]; savePlan(); close(); render(true); snack('Goal removed'); },
-  stop(key) {
-    const i = ideas().find(x => x.key === key); if (!i) return;
-    plan.shops[key] = {cut: true, time: Date.now(), name: i.name, amt: i.amt, cur}; savePlan(); render(true);
-    sheet(`<h2>Now stop it at ${esc(i.name)}</h2><p style="margin-top:8px">${esc(state.name)} can’t cancel or block payments. ${i.fixed ? 'Cancel it in their app or website, or ask your bank.' : 'Next time, think of what you are saving for.'}</p><p style="margin-top:8px">If your bank reports another payment there, it shows under “You decided to stop”.</p><button class="btn go" data-do="close">OK</button>`);
-  },
-  need(key) { plan.shops[key] = {cut: false}; savePlan(); render(true); snack('OK, it won’t be suggested again'); },
-  cutInfo(key) { const s = plan.shops[key]; sheet(`<h2>${esc(s.name)}</h2><p style="margin-top:8px">You decided to stop this on ${fmt(s.time, {day: 'numeric', month: 'long'})}. It cost ${money(s.amt, cur)} a month.</p><button class="btn" data-do="cutDrop" data-v="${esc(key)}">I’m keeping it after all</button><button class="btn txt" data-do="close">Close</button>`); },
-  cutDrop(key) { plan.shops[key] = {cut: false}; savePlan(); close(); render(true); snack('Removed'); },
-  judge(v) { plan.ids[v.slice(1)] = +v[0]; savePlan(); if ($('#sheet').open) close(); render(true); snack(v[0] === '1' ? 'Marked as not needed' : 'Marked as needed'); },
+  cashDrop(id) { book.list = book.list.filter(p => p.id !== id); saveBook(); close(); render(true); snack('Removed'); },
   hide: () => { app.setHidden(!state.hidden); state = JSON.parse(app.state()); render(true); },
   lock: () => app.setLock(!state.lock),
-  goto: v => { tab = 'activity'; cat = ''; query = ''; filter = v; shown = 100; render(); },
+  goto: v => { from = tab; tab = 'activity'; cat = ''; only = null; query = ''; filter = v; shown = 100; render(); },
   reminders: () => app.setReminders(!state.reminders),
   about: () => notice('Preview with sample data', 'You can tap through every screen here. Reading real messages, reminders and the app lock work only in the Android app.'),
   open(id) {
     if (id.startsWith('cash:')) {
       const p = book.list.find(x => 'cash:' + x.id === id); if (!p) return;
-      sheet(`<div class="mid">${dot(p.kind === 'pay' ? p.cat : 'tick', p.kind === 'pay' ? undefined : 'blue')}<p style="font-size:34px;font-weight:700;margin-top:8px" class="num">${money(p.amt, p.cur)}</p><h2>${esc(p.kind === 'pay' ? p.name : 'You counted your cash')}</h2><p class="mut">${p.kind === 'pay' ? esc(p.cat) + ', paid in cash' : ''} ${fmt(p.time, {weekday: 'short', day: 'numeric', month: 'long'})}</p></div>${p.kind === 'pay' ? judgeButton(id) : ''}<button class="btn del" data-do="cashDrop" data-v="${esc(p.id)}">Remove this</button><button class="btn txt" data-do="close">Close</button>`);
+      sheet(`<div class="mid">${dot(p.kind === 'pay' ? p.cat : 'tick', p.kind === 'pay' ? undefined : 'blue')}<p style="font-size:34px;font-weight:700;margin-top:8px" class="num">${money(p.amt, p.cur)}</p><h2>${esc(p.kind === 'pay' ? p.name : 'You set your cash in hand')}</h2><p class="mut">${p.kind === 'pay' ? esc(p.cat) + ', paid in cash' : ''} ${fmt(p.time, {weekday: 'short', day: 'numeric', month: 'long'})}</p></div><button class="btn del" data-do="cashDrop" data-v="${esc(p.id)}">Remove this</button><button class="btn txt" data-do="close">Close</button>`);
       return;
     }
     const e = data.entries.find(x => x.id === id);
@@ -473,7 +464,7 @@ const actions = {
     const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : '';
     sheet(`<div class="mid">${eIcon(e)}<p style="font-size:34px;font-weight:700;letter-spacing:-.02em;margin-top:8px" class="num">${money(e.amt, e.cur)}</p><h2>${esc(e.party || 'Unknown')}</h2></div>
       <dl class="facts">${fact('Type', TYPES[e.type] || 'Payment reminder')}${fact('Category', e.type === 'EXPENSE' ? e.cat : '')}${fact('Date', fmt(e.time, {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'}))}${fact('Due', e.due ? fmt(e.due, {day: 'numeric', month: 'long', year: 'numeric'}) : '')}${fact('Account', [e.bank, e.acct && '•••• ' + e.acct].filter(Boolean).join(' '))}</dl>
-      ${e.type === 'EXPENSE' ? judgeButton(e.id) : ''}<p class="mut" style="margin-top:16px">Message from your bank</p><p class="msg" dir="auto">${esc(e.body)}</p>
+      <p class="mut" style="margin-top:16px">Message from your bank</p><p class="msg" dir="auto">${esc(e.body)}</p>
       <div class="two">${isDue(e) ? '' : `<button class="btn go" data-do="edit" data-v="${esc(e.id)}">Change</button>`}<button class="btn" data-do="feedback" data-v="${esc(e.id)}">Report a mistake</button></div><button class="btn txt" data-do="close">Close</button>`);
   },
   edit(id) {
@@ -495,7 +486,7 @@ const actions = {
   paste: () => sheet(`<h2>Add bank messages</h2><label>Paste one or more, with an empty line between them<textarea id="p-text" dir="auto"></textarea></label><button class="btn go" data-do="add">Add</button><button class="btn txt" data-do="close">Cancel</button>`),
   add() {
     const n = app.addText($('#p-text').value);
-    if (n > 0) { if (state.sample) app.setSample(false); tab = 'activity'; cur = ''; close(); reload(); snack(n === 1 ? '1 payment added' : `${n} payments added`); }
+    if (n > 0) { if (state.sample) app.setSample(false); from = 'home'; tab = 'activity'; cur = ''; close(); reload(); snack(n === 1 ? '1 payment added' : `${n} payments added`); }
     else notice('No payment found', state.preview ? 'Adding messages works only in the Android app.' : state.name + ' couldn’t read a payment in that text. OTPs, offers and failed payments are skipped on purpose.');
   },
   feedback(id) {
@@ -504,14 +495,14 @@ const actions = {
     sheet(`<h2>Send feedback</h2><label>Check the text first. Long numbers are hidden, but names and amounts are not.<textarea id="r-text" dir="auto" style="min-height:240px">${esc(text)}</textarea></label><button class="btn go" data-do="send">Choose how to send it</button><button class="btn txt" data-do="close">Cancel</button>`);
   },
   send: () => { const t = $('#r-text').value; close(); app.share(t); },
-  wipe: () => sheet(`<h2>Delete what you added?</h2><p style="margin-top:8px">Messages you pasted or shared, your cash records, your savings goal and choices, and all your corrections will be removed from this app. This can’t be undone. Your SMS inbox stays as it is.</p><button class="btn del" data-do="wipeYes">Delete</button><button class="btn txt" data-do="close">Keep them</button>`),
+  wipe: () => sheet(`<h2>Delete what you added?</h2><p style="margin-top:8px">Messages you pasted or shared, your cash records, the balances and loan dates you typed, and all your corrections will be removed from this app. This can’t be undone. Your SMS inbox stays as it is.</p><button class="btn del" data-do="wipeYes">Delete</button><button class="btn txt" data-do="close">Keep them</button>`),
   wipeYes: () => { app.wipe(); close(); reload(); snack('Deleted'); },
 };
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b) { if (ev.target === $('#sheet')) close(); return; }
-  if (b.dataset.tab) { tab = b.dataset.tab; cat = ''; query = ''; filter = 'all'; shown = 100; render(); }
+  if (b.dataset.tab) { tab = b.dataset.tab; cat = ''; only = null; query = ''; filter = 'all'; shown = 100; render(); }
   else if (b.dataset.do) actions[b.dataset.do](b.dataset.v);
 });
 document.addEventListener('change', ev => { if (ev.target.id === 'f-type') $('#f-catl').hidden = ev.target.value !== 'EXPENSE'; });
@@ -532,7 +523,7 @@ window.Page = {
   added(n) { reload(); n ? snack('Payment added') : notice('No payment found', state.name + ' couldn’t read a payment in that text.'); },
   noScreenLock() { notice('Set a screen lock first', 'Your phone has no PIN, pattern or fingerprint. Add one in the phone’s settings, then turn this on.'); },
   /** True when the back button was used up inside the page. */
-  back() { if ($('#sheet').open) { close(); return true; } if (cat) { cat = ''; tab = from; render(); return true; } if (tab !== 'home') { tab = 'home'; render(); return true; } return false; },
+  back() { if ($('#sheet').open) { close(); return true; } if (tab === 'activity') { actions.up(); return true; } if (tab !== 'home') { tab = 'home'; render(); return true; } return false; },
 };
 render();
 app.load();

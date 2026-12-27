@@ -1,6 +1,6 @@
 # Money Inbox
 
-A free Android app that helps people save. It reads bank messages, shows what they saved each month against a goal, and finds subscriptions and frequent small payments they could stop. Salary, spending, EMIs and bills are in one place. Home shows the month and each account as 3D metal cards, next to a leather wallet with the cash people carry. People choose their own currency from a world list. It has been tested on made-up messages in English and Arabic, with bank names for India and the Gulf built in. Everything stays on the phone: the app has no internet permission. See the [privacy policy](PRIVACY.md).
+A free, simple Android app for managing money. It reads bank messages and shows three things: the balance in every bank and the cash in hand, what was spent each month, and the EMIs with how many are left. Home shows each bank as a 3D metal card, next to a leather wallet for the cash. People choose their own currency from a world list. It has been tested on made-up messages in English and Arabic, with bank names for India and the Gulf built in. Everything stays on the phone: the app has no internet permission. See the [privacy policy](PRIVACY.md).
 
 ## Install
 

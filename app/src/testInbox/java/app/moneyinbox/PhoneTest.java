@@ -90,6 +90,17 @@ public class PhoneTest {
         }
     }
 
+    @Test public void loanEndsInTheMonthThePersonTyped() {
+        Store store = new Store(app);
+        long due = new java.util.GregorianCalendar(2026, 11, 5).getTimeInMillis();
+        assertFalse(store.loanEnded("emi:INR1", due));
+        store.setPlan("{\"ends\":{\"emi:INR1\":" + (2026 * 12 + 11) + "}}");
+        assertFalse(store.loanEnded("emi:INR1", due));
+        store.setPlan("{\"ends\":{\"emi:INR1\":" + (2026 * 12 + 10) + "}}");
+        assertTrue(store.loanEnded("emi:INR1", due));
+        assertFalse(store.loanEnded("emi:INR2", due));
+    }
+
     @Test public void dailyCheckIsSetOnlyWhenRemindersAreOn() {
         android.app.AlarmManager alarms = app.getSystemService(android.app.AlarmManager.class);
         Reminders.schedule(app);
