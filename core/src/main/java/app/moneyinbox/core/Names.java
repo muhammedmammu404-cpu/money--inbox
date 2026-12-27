@@ -36,7 +36,8 @@ final class Names {
         {"Health", "pharma|apollo|medplus|hospital|clinic|nahdi|dawaa|medical|صيدلية|مستشفى"},
         {"Shopping", "amazon|amzn|flipkart|myntra|ajio|meesho|noon|jarir|extra\\b|ikea|\\bmall|store|\\bshein|temu|decathlon|tabby|tamara|namshi"},
         {"Entertainment", "netflix|spotify|hotstar|prime video|youtube|bookmyshow|cinema|steam|playstation|shahid"},
-        {"Investment and insurance", "\\bsip\\b|mutual fund|zerodha|groww|upstox|\\blic\\b|insurance|premium|تأمين"},
+        {"Savings and investments", "\\bsip\\b|mutual fund|zerodha|groww|upstox"},
+        {"Insurance", "\\blic\\b|insurance|premium|تأمين"},
         {"Family and transfers", "western union|remit|enjaz|tahweel|mobily pay|حوالة"},
     };
     private static final Pattern[] BANK_RE = compile(BANKS, 0);

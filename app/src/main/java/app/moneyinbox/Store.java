@@ -68,6 +68,9 @@ final class Store {
     /** Cash payments and counts, as the page wrote them. */
     String cash() { return settings.getString("cash", ""); }
     void setCash(String json) { settings.edit().putString("cash", json).apply(); }
+    /** The savings goal and what the person decided about their payments, as the page wrote them. */
+    String plan() { return settings.getString("plan", ""); }
+    void setPlan(String json) { settings.edit().putString("plan", json).apply(); }
     boolean firstTime(String notice) {
         if (settings.getBoolean("told:" + notice, false)) return false;
         settings.edit().putBoolean("told:" + notice, true).apply();
@@ -80,7 +83,7 @@ final class Store {
 
     void wipe() {
         corrections.edit().clear().apply();
-        settings.edit().remove("added").remove("cash").apply();
+        settings.edit().remove("added").remove("cash").remove("plan").apply();
     }
 
     synchronized List<Message> added() {

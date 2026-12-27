@@ -108,7 +108,10 @@ public class PhoneTest {
         assertEquals(0, store.add("hello there"));
         store.setCash("{\"since\":1,\"list\":[]}");
         assertEquals("{\"since\":1,\"list\":[]}", new Store(app).cash());
+        store.setPlan("{\"ids\":{}}");
+        assertEquals("{\"ids\":{}}", new Store(app).plan());
         store.wipe();
+        assertEquals("", new Store(app).plan());
         assertTrue(store.ledger().entries.isEmpty());
         assertEquals("", new Store(app).cash());
     }
