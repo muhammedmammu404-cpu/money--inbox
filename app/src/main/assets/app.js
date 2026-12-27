@@ -135,30 +135,35 @@ const cashEntries = () => cashPaid(cur).map(p => ({id: 'cash:' + p.id, type: 'CA
  * What the person told the app: ends {loan: the month of the last EMI, counted from year 0},
  * and bal {account: {amt, time}} for a balance they typed. Their banks are explained further down.
  */
-let samplePlan = null, plan = {ends: {}, bal: {}, off: {}, split: {}, extra: []};
+let samplePlan = null, plan = {ends: {}, bal: {}, on: {}, off: {}, split: {}, extra: []};
 function openPlan() {
   if (state.sample) plan = samplePlan = samplePlan || {};
   else {
     samplePlan = null;
     try { plan = JSON.parse(state.plan || '{}'); } catch (damaged) { plan = {}; }
   }
-  for (const k of ['ends', 'bal', 'off', 'split']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
+  for (const k of ['ends', 'bal', 'on', 'off', 'split']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
   if (!Array.isArray(plan.extra)) plan.extra = [];
 }
 function savePlan() { if (!state.sample) { app.setPlan(JSON.stringify(plan)); state.plan = JSON.stringify(plan); } }
 
 /*
  * Banks. The app finds them in the messages by itself and shows one card for each. In Settings the person can correct that.
- * In the plan: off {bank: true} for one that isn't theirs, split {bank: true} when they have several accounts there,
+ * A bank gets a card when the person uses it: at least two payments in the last three months. One old top-up or an offer isn't enough.
+ * In the plan: on {bank: true} for one to show all the same, off {bank: true} for one that isn't theirs, split {bank: true} when they have several accounts there,
  * and extra [bank] for one that sends no messages.
  */
 let raw = data, draft = null;
 const found = () => [...new Set(raw.accounts.map(a => a.bank).filter(Boolean))];
-const uses = b => !plan.off[b];
+const recent = b => raw.entries.filter(e => e.bank === b && !isDue(e) && e.type !== 'IGNORED' && now() - e.time < 90 * 864e5).length;
+const typedFor = b => Object.keys(plan.bal).some(k => k.startsWith(b + '|') && plan.bal[k].amt > 0);
+/** When no bank has two payments yet, such as on a new phone, each one that was found counts. */
+const active = b => recent(b) > 1 || typedFor(b) || plan.extra.includes(b) || !found().some(x => recent(x) > 1);
+const uses = b => !plan.off[b] && (!!plan.on[b] || active(b));
 /** Leaves out the banks that aren't the person's, with everything that came from them. */
 function keepMine() {
-  const not = found().filter(b => !uses(b)), mine = x => !not.includes(x.bank);
-  data = {...raw, entries: raw.entries.filter(mine), upcoming: raw.upcoming.filter(mine), accounts: raw.accounts.filter(mine), many: found().filter(uses).length > 1};
+  const mine = x => !plan.off[x.bank];
+  data = {...raw, entries: raw.entries.filter(mine), upcoming: raw.upcoming.filter(mine), accounts: raw.accounts.filter(a => !a.bank || uses(a.bank)), many: found().filter(uses).length > 1};
 }
 
 /**
@@ -174,7 +179,7 @@ function banks() {
     const own = Object.keys(plan.bal).filter(k => whole ? k.startsWith(g) && k.endsWith('|' + cur) : k === key).map(k => plan.bal[k]).sort((x, y) => y.time - x.time)[0];
     const base = own && own.time > a.time ? own : a.time ? {amt: a.bal, time: a.time} : null;
     const later = base ? [].concat(...list.map(x => x.moves || [])).filter(m => m[0] > base.time) : [];
-    return {key, bank: a.bank, acct: list.length === 1 ? a.acct : '', whole, all: list.map(x => x.acct).filter(Boolean), own: base === own && !!own, time: base ? base.time : 0, moved: later.length > 0, bal: base ? base.amt + later.reduce((s, m) => s + m[1], 0) : null};
+    return {key, bank: a.bank, acct: list.length === 1 ? a.acct : '', whole, all: list.map(x => x.acct).filter(Boolean), own: base === own && !!own, time: base ? base.time : 0, said: base && base !== own ? a.said || '' : '', since: later.length, base: base ? base.amt : 0, moved: later.length > 0, bal: base ? base.amt + later.reduce((s, m) => s + m[1], 0) : null};
   });
 }
 const has = (a, acct) => !!acct && a.all.some(n => n.endsWith(acct) || acct.endsWith(n));
@@ -316,7 +321,7 @@ const views = {
     const sw = (act, b, title, sub, yes) => `<button class="row" data-do="${act}" data-v="${esc(b)}" role="switch" aria-checked="${yes}">${act === 'useBank' ? dot('Bank', 'blue') : '<span></span>'}<span><b>${title}</b><span class="sm mut">${sub}</span></span><span class="sw"></span></button>`;
     const list = bankRows();
     return backBar('My banks') + sampleNote()
-      + `<p class="lead">${list.length ? 'The app found these banks in your messages. If one isn’t yours, turn it off, and its payments are left out too.' : 'No bank messages found yet.'}</p>`
+      + `<p class="lead">${list.length ? 'The app found these banks in your messages. A bank with fewer than two payments in three months starts turned off. If one isn’t yours, turn it off.' : 'No bank messages found yet.'}</p>`
       + (list.length ? card(list.map(b => sw('useBank', b, esc(b), about(b), on(b)) + (on(b) && several(b) ? sw('splitBank', b, 'I have more than one account here', 'Turn on to show each account by itself', !!draft.split[b]) : '')).join('')) : '')
       + `<div style="padding:0 16px"><button class="btn" data-do="otherBank">Add another bank</button><button class="btn go" data-do="banksSave">Save</button></div>`;
   },
@@ -377,7 +382,7 @@ function under(back) {
     const own = book.list.filter(p => p.cur === cur).map(p => ({time: p.time, html: p.kind === 'pay' ? txRow({...p, id: 'cash:' + p.id, type: 'CASH', party: p.name}, true) : `<button class="row" data-do="open" data-v="cash:${esc(p.id)}">${dot('tick', 'blue')}<span><b>You set your cash in hand</b><span class="sm mut">The wallet starts from this</span></span><span class="end"><span class="amt mut">${money(p.amt, cur)}</span><br><span class="sm mut">${days(p.time) === 0 ? 'Today' : fmt(p.time, {day: 'numeric', month: 'short'})}</span></span></button>`}));
     const rows = outs.concat(own).sort((a, b) => b.time - a.time).slice(0, 4);
     el.innerHTML = `<div class="two side"><button class="btn go" data-do="cashPay">I paid cash</button><button class="btn" data-do="cashCount">Edit cash in hand</button></div>` + (rows.length ? `<div style="height:12px"></div>` + card(rows.map(x => x.html).join('')) : '<p class="mut" style="margin:16px 20px 0">When you take out cash, your bank’s message puts it in this wallet. If you already carry some, tap “Edit cash in hand”.</p>');
-  } else el.innerHTML = `<div class="two side"><button class="btn" data-do="balance" data-v="${esc(c.key)}">${c.amt === null ? 'Type the balance' : 'Edit balance'}</button><button class="btn" data-do="bank" data-v="${esc(c.key)}">All payments</button></div><div style="height:12px"></div>` + (c.last.length ? card(c.last.slice(0, 3).map(e => txRow(e, true)).join('')) : box('<p class="mut">No payments found for this account.</p>'));
+  } else el.innerHTML = `<div class="two side"><button class="btn" data-do="balance" data-v="${esc(c.key)}">${c.amt === null ? 'Type the balance' : 'Check balance'}</button><button class="btn" data-do="bank" data-v="${esc(c.key)}">All payments</button></div><div style="height:12px"></div>` + (c.last.length ? card(c.last.slice(0, 3).map(e => txRow(e, true)).join('')) : box('<p class="mut">No payments found for this account.</p>'));
   if (!state.canRead && c.key === 'all') el.innerHTML += '<div style="padding:0 16px"><button class="btn" data-do="paste">Add a bank message</button></div>';
 }
 
@@ -473,15 +478,17 @@ const actions = {
   accounts: () => sheet(`<h2>All banks</h2><div style="margin:8px -16px 0">${banks().map(a => `<button class="row" data-do="balance" data-v="${esc(a.key)}">${dot('Cash', 'blue')}<span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut">${a.acct ? '•••• ' + esc(a.acct) : ''}</span></span><span class="end amt">${a.bal === null ? 'Not known' : money(a.bal, cur)}</span></button>`).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
   balance(key) {
     const a = banks().find(x => x.key === key); if (!a) return;
-    sheet(`<h2>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''}</h2><p class="mut" style="margin-top:8px">${a.bal === null ? 'This bank’s messages don’t say the balance. Type it once, and each new payment will change it.' : a.moved ? 'Worked out from the last known balance and the payments after it.' : a.own ? 'You typed this balance.' : 'This balance is from your bank’s message.'}</p><label>Balance now, in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${a.bal !== null && a.bal >= 0 && !state.hidden ? a.bal / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="balanceSave" data-v="${esc(key)}">Save</button><button class="btn txt" data-do="close">Cancel</button>`);
+    sheet(`<h2>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''}</h2><p class="mut" style="margin-top:8px">${a.bal === null ? 'This bank’s messages don’t say the balance. Type it once, and each new payment will change it.' : `${a.own ? 'You typed' : 'This message said'} ${money(a.base, cur)} on ${fmt(a.time, {day: 'numeric', month: 'long', year: 'numeric'})}.${a.moved ? ` ${a.since === 1 ? 'One payment' : a.since + ' payments'} after it changed the balance to ${money(a.bal, cur)}.` : ''}`}</p>${a.said ? `<p class="msg" dir="auto">${esc(a.said)}</p>` : ''}<label>Balance now, in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${a.bal !== null && a.bal >= 0 && !state.hidden ? a.bal / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="balanceSave" data-v="${esc(key)}">Save</button><button class="btn" data-do="notMine" data-v="${esc(a.bank)}">I don’t use this bank</button><button class="btn txt" data-do="close">Cancel</button>`);
   },
   balanceSave(key) { const amt = typed($('#k-amt').value); if (!(amt >= 0)) { $('#k-bad').textContent = 'Type an amount, such as 500.'; return; } plan.bal[key] = {amt, time: Date.now()}; savePlan(); close(); render(true); snack('Balance saved'); },
+  notMine(b) { plan.off[b] = true; delete plan.on[b]; plan.extra = plan.extra.filter(x => x !== b); savePlan(); close(); keepMine(); picked = 'all'; render(); snack('Removed. You can turn it on again in My banks'); },
   myBanks: () => { close(); tab = 'banks'; render(); },
   useBank: b => { draft.use[b] = !draft.use[b]; render(true); },
   splitBank: b => { draft.split[b] = !draft.split[b]; render(true); },
   banksSave() {
-    const off = {}; for (const b of found()) if (!draft.use[b]) off[b] = true;
-    Object.assign(plan, {off, split: draft.split, extra: draft.extra.filter(b => draft.use[b])});
+    const on = {}, off = {};
+    for (const b of found()) if (draft.use[b]) { if (!active(b) || plan.on[b]) on[b] = true; } else if (uses(b) || plan.off[b]) off[b] = true;
+    Object.assign(plan, {on, off, split: draft.split, extra: draft.extra.filter(b => draft.use[b])});
     draft = null; savePlan(); keepMine(); tab = 'home'; picked = 'all'; render();
   },
   otherBank: () => sheet(`<h2>Add a bank</h2><p class="mut" style="margin-top:8px">For a bank that sends no messages. You type its balance, and change it when you want.</p><label>Bank name<input id="k-name" autocomplete="off" maxlength="30"></label><label>Balance now, in ${esc(state.home)}<input id="k-amt" inputmode="decimal" autocomplete="off"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="otherSave">Add</button><button class="btn txt" data-do="close">Cancel</button>`),

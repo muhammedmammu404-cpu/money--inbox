@@ -18,7 +18,7 @@ public final class Parser {
     private static final Pattern WARNING = p("(?:never|do not|don't|dont|not to)\\s+(?:share|disclose)[^.\\n]*|(?:لا تشارك|لا تفصح)[^.\\n]*");
     private static final Pattern OTP = p("\\botp\\b|one[- ]?time (?:pass|pin|code)|verification code|security code|رمز التحقق|رمز التفعيل|رمز الشراء|الرمز السري|كلمة المرور|رمز:");
     private static final Pattern REQUEST = p("has requested|requested money|requesting (?:rs|inr|sar|money|payment)|collect request|payment request");
-    private static final Pattern PROMO = p("apply now|pre-?approved|\\beligible\\b|special offer|cashback (?:of )?up ?to|\\d% (?:off|cashback)|flat \\d|instant loan|get (?:a |an )?(?:personal |home |car |instant )?loan|t&c|احصل على|عرض خاص|قدم الآن");
+    private static final Pattern PROMO = p("apply now|pre-?approved|\\beligible\\b|special offer|cashback (?:of )?up ?to|\\d% (?:off|cashback)|flat \\d|instant loan|get (?:a |an )?(?:personal |home |car |instant )?loan|t&c|\\bwin (?:a|an|up)\\b|get up to|احصل على|اربح|عرض خاص|قدم الآن");
     private static final Pattern CONVERT = p("convert[^\\n]*|no[- ]cost emi[^.\\n]*|(?:pay|repay) in [^.\\n]*emi[^.\\n]*");
     private static final Pattern FAILED = p("declined|\\bfailed\\b|unsuccessful|insufficient|could not be|not been processed|\\brejected\\b|مرفوض|غير كاف|لم تتم|فشل");
 
@@ -45,7 +45,12 @@ public final class Parser {
     private static final Pattern PART = p("(?:\\bemis?|instal?lments?|قسط|القسط)\\s*(no\\.?|number|num|#|رقم)?\\s*[:(]?\\s*(\\d{1,3})\\s*(/|of|out of|من)\\s*(\\d{1,3})(?![\\d/.,-])");
     private static final Pattern LEFT = p("(?:remaining|pending|balance|outstanding|no\\.? of remaining) (?:no\\.? of )?(?:emis?|instal?lments?|tenure|tenor)\\s*(?:is|are|:|-)?\\s*(\\d{1,3})(?![\\d.,/])|\\b(\\d{1,3}) (?:more )?(?:emis?|instal?lments?) (?:are )?(?:remaining|pending|left|to go)|الأقساط المتبقية\\s*:?\\s*(\\d{1,3})(?![\\d.,/])");
     private static final Pattern CARD = p("\\bcards?\\b|بطاقة|\\blimit\\b|\\blmt\\b");
-    private static final Pattern BALANCE = p("(?<!minimum |min )(?:\\bbal(?:ance)?\\b|الرصيد|رصيد(?:ك)?)(?! transfer| due)[^\\d\\n₹$]{0,24}?(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + ")?(?![\\d/-]))");
+    private static final Pattern BALANCE = p("(?<!minimum |min )(?:\\bbal(?:ance)?\\b|الرصيد|رصيد(?:ك)?)(?! transfer| due)([^\\d\\n₹$]{0,24}?"
+            + "(?:(?:a/c|\\bac|acct|account|card|wallet|حساب|محفظة|بطاقة)[^\\d\\n₹$]{0,12}\\d{2,}[^\\d\\n₹$]{0,16}?)?)(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|(?<![x*\\d])" + NUM + "\\s?(" + CUR + ")?(?![\\d/-]))");
+    /** Offers, limits, top-ups and phone credit also say "balance". These words before it, between it and the number, or after the number give them away. */
+    private static final Pattern OFFER_BEFORE = p("(?:\\b(?:win|get|earn|enjoy|recharge|top[- ]?up|reload|refill|maintain|keep|loyalty|rewards?|points|data|internet|bonus|outstanding|loan|principal|unpaid)\\b|شحن|اربح|احصل|نقاط)[^.,،;:!\\n\\d]{0,20}$");
+    private static final Pattern OFFER_BETWEEN = p("credited|limit|recharge|top(?:ped)?[- ]?up|\\badded|increased|up ?to|at least|less than|below|above|under|exceed|\\bmax|required|bonus|reward|points|\\bdata\\b|internet|minutes|حتى|أقل|أكثر|أعلى|[إا]ضاف|بمبلغ|شحن|الأدنى|الأقصى|نقاط|بيانات|[إا]نترنت");
+    private static final Pattern OTHER_UNIT = p("^\\s*(?:(?:[kmgt]b|min(?:ute)?s?|sms|points?|pts|miles|days?|units?)\\b|%|٪|ميجا|جيجا|قيقا|دقيق|دقائق|رسال|رسائل|نقط|نقاط|يوم|أيام)");
     /** What a payment in another currency cost in the account's own: "16.25USD(60.96 SAR)". */
     private static final Pattern SETTLED = p("^\\s*\\(\\s*(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + "))\\s*\\)");
     private static final Pattern BARE = p("(?:debited|credited|deducted)\\s+(?:by|with|for)\\s+" + NUM + "(?![\\d/-])");
@@ -79,6 +84,11 @@ public final class Parser {
     /** Home is the person's own currency. It settles signs that several countries share, such as $ and Rs. */
     public static Entry parse(Message msg, String home) {
         Entry e = read(msg, home);
+        // A phone company's bill is worth a reminder. Its thanks for a payment and its credit aren't the person's money.
+        if (e != null && Names.isPhoneCompany(msg.sender)) {
+            if (!e.isDue()) return null;
+            e.balance = -1;
+        }
         if (e != null) numbers(e, digits(msg.body));
         return e;
     }
@@ -203,7 +213,8 @@ public final class Parser {
     private static long balance(String text, String currency, String home) {
         Matcher m = BALANCE.matcher(text);
         while (m.find()) {
-            String num = m.group(2) != null ? m.group(2) : m.group(3), cur = m.group(1) != null ? m.group(1) : m.group(4);
+            if (has(OFFER_BEFORE, text.substring(Math.max(0, m.start() - 40), m.start())) || has(OFFER_BETWEEN, m.group(1)) || has(OTHER_UNIT, text.substring(m.end()))) continue;
+            String num = m.group(3) != null ? m.group(3) : m.group(4), cur = m.group(2) != null ? m.group(2) : m.group(5);
             if (cur == null || Currencies.code(cur, home).equals(currency)) return Currencies.thousandths(num, currency);
         }
         return -1;

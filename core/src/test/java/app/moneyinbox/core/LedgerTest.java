@@ -181,4 +181,33 @@ public class LedgerTest {
             assertEquals(code, 2, l.upcoming.stream().filter(u -> u.emi).count());
         }
     }
+
+    private static long balance(String text) {
+        Entry e = Parser.parse(at(12, 5, "MobilyPay", text), "SAR");
+        return e == null ? -1 : e.balance;
+    }
+
+    @Test public void offersLimitsAndDataAreNotABalance() {
+        for (String s : new String[] {"You received SAR 50. Win a balance of up to SAR 500 this week", "You paid SAR 115. Your remaining balance: 500 MB", "تم سداد الفاتورة 115 ريال. رصيدك 500 دقيقة",
+                "Wallet balance limit is SAR 500. You paid SAR 20", "You paid SAR 20. Recharge your balance with SAR 500", "You paid SAR 20. Your balance is below SAR 500", "You paid SAR 20. Outstanding balance SAR 500",
+                "تم دفع 20 ريال. اشحن رصيدك ب 500 ريال", "You paid SAR 20. Points balance: 500", "You paid SAR 20. Balance: 500 points"}) assertEquals(s, -1, balance(s));
+    }
+
+    @Test public void realBalancesAreStillRead() {
+        for (String s : new String[] {"Transfer of SAR 20 sent. Balance: SAR 480", "Purchase SAR 20. Avl Bal after txn SAR 480", "SAR 20 debited. Available balance in your a/c XX12 is SAR 480", "SAR 20 debited. Bal in account 4712: SAR 480",
+                "تم دفع 20 ريال. رصيدك 480 ريال", "تم إيداع 100 ريال لشحن المحفظة، الرصيد: 480 ريال", "Wallet credited with SAR 100. Balance: 480.00 SAR"}) assertEquals(s, 480_000, balance(s));
+    }
+
+    @Test public void aPhoneCompanyIsNotABank() {
+        Ledger l = build(at(12, 5, "Mobily", "Payment of SAR 115 received via Mobily Pay. Your balance is SAR 500"), at(12, 6, "Mobily", "تم شحن 50 ريال. رصيدك 500 ريال"), at(12, 7, "stc", "You paid SAR 20 with stc pay. Balance SAR 500"));
+        assertTrue(l.accounts.isEmpty());
+        assertTrue(l.entries.isEmpty());
+        assertEquals(1, build(at(12, 5, "Mobily", "Your bill of SAR 115 is due on 25-12-2026")).upcoming.size());
+    }
+
+    @Test public void aBalanceKeepsTheMessageItCameFrom() {
+        String said = "Transfer of SAR 20 sent from wallet. Balance: SAR 480";
+        assertEquals(said, build(at(12, 5, "MobilyPay", said)).accounts.get(0).said);
+        assertEquals("Mobily Pay", build(at(12, 5, "MobilyPay", said)).accounts.get(0).bank);
+    }
 }

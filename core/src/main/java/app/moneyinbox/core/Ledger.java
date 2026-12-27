@@ -25,6 +25,8 @@ public final class Ledger {
         public String bank, number, currency;
         /** -1 when no message says it. AsOf is 0 then. */
         public long balance = -1, asOf;
+        /** The message that says it. */
+        public String said = "";
         /** Money in and out after asOf: time and amount, where money out is below zero. */
         public final List<long[]> moves = new ArrayList<>();
         private boolean onlyCard = true;
@@ -161,7 +163,7 @@ public final class Ledger {
             if (e.account.length() > a.number.length()) a.number = e.account;
             a.onlyCard &= e.card;
             if (a.asOf != 0) continue;
-            if (e.balance >= 0) { a.balance = e.balance; a.asOf = e.time; } else if (!repeated(a, e)) { a.seen.add(e); a.moves.add(new long[] {e.time, e.flow * e.amount}); }
+            if (e.balance >= 0) { a.balance = e.balance; a.asOf = e.time; a.said = e.body; } else if (!repeated(a, e)) { a.seen.add(e); a.moves.add(new long[] {e.time, e.flow * e.amount}); }
         }
         // A card that never tells a balance is a credit card, or belongs to an account that is already here.
         accounts.removeIf(a -> a.asOf == 0 && a.onlyCard);
@@ -302,7 +304,7 @@ public final class Ledger {
         for (Account a : accounts) {
             if (b.charAt(b.length() - 1) == '}') b.append(',');
             b.append("{\"bank\":").append(q(a.bank)).append(",\"acct\":").append(q(a.number)).append(",\"cur\":").append(q(a.currency))
-             .append(",\"bal\":").append(a.balance).append(",\"time\":").append(a.asOf).append(",\"moves\":[");
+             .append(",\"bal\":").append(a.balance).append(",\"time\":").append(a.asOf).append(",\"said\":").append(q(a.said)).append(",\"moves\":[");
             for (long[] move : a.moves) b.append(b.charAt(b.length() - 1) == ']' ? "," : "").append('[').append(move[0]).append(',').append(move[1]).append(']');
             b.append("]}");
         }

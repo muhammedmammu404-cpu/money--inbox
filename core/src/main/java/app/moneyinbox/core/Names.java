@@ -22,10 +22,12 @@ final class Names {
         {"indus(?:b|ind)", "IndusInd Bank"}, {"sibsms|south indian bank", "South Indian Bank"}, {"unionb|union bank", "Union Bank"},
         {"bajaj|bajajf", "Bajaj Finance"}, {"paytm", "Paytm"}, {"rajhi|الراجحي", "Al Rajhi Bank"}, {"\\bsnb\\b|snb-|alahli|الأهلي", "SNB"},
         {"riyad ?bank|بنك الرياض", "Riyad Bank"}, {"alinma|الإنماء|الانماء", "Alinma Bank"}, {"\\bsab\\b", "SAB"}, {"stc ?(?:bank|pay)", "STC Bank"},
-        {"albilad|البلاد", "Bank Albilad"}, {"aljazira|الجزيرة", "Bank AlJazira"}, {"\\banb\\b", "ANB"}, {"\\burpay\\b", "urpay"}, {"\\bbarq\\b|برق", "barq"},
+        {"albilad|البلاد", "Bank Albilad"}, {"aljazira|الجزيرة", "Bank AlJazira"}, {"\\banb\\b", "ANB"}, {"\\burpay\\b", "urpay"}, {"\\bbarq\\b|برق", "barq"}, {"mobily ?pay|موبايلي باي", "Mobily Pay"},
         {"emirates ?nbd|enbd", "Emirates NBD"}, {"\\badcb\\b", "ADCB"}, {"\\bfab\\b", "FAB"}, {"mashreq", "Mashreq"}, {"\\bqnb\\b", "QNB"},
     };
-    private static final String[][] WALLETS = {{"\\bbarq\\b|برق", "barq"}, {"\\burpay\\b", "urpay"}, {"\\bstc ?(?:pay|bank)\\b", "STC Bank"}};
+    private static final String[][] WALLETS = {{"\\bbarq\\b|برق", "barq"}, {"\\burpay\\b", "urpay"}, {"\\bstc ?(?:pay|bank)\\b", "STC Bank"}, {"mobily ?pay|موبايلي باي", "Mobily Pay"}};
+    /** Phone companies also write about a balance, payments and their own wallet app, but they hold nobody's money. */
+    private static final Pattern PHONE_COMPANY = Pattern.compile("^(?:[a-z]{2}-)?(?:mobily|stc|zain|salam|lebara|virgin ?mobile|airtel|jio\\w*|vodafone|vi|bsnl|du|etisalat|ooredoo|omantel|batelco)(?: ?ksa)?(?:-[a-z])?$", Pattern.CASE_INSENSITIVE);
     private static final String[][] CATEGORIES = {
         {"Food", "swiggy|zomato|restaurant|cafe|coffee|starbucks|pizza|burger|kfc|mcdonald|dominos|baik|hungerstation|jahez|keeta|bakery|biryani|kitchen|food|مطعم|مطاعم|قهوة|مخبز"},
         {"Groceries", "bigbasket|blinkit|zepto|grofers|dmart|grocer|supermarket|hypermarket|lulu|panda|othaim|carrefour|danube|tamimi|farm|kirana|بقالة|تموينات|أسواق|بنده"},
@@ -55,8 +57,9 @@ final class Names {
     }
 
     static String bank(String sender, String body) {
-        for (String s : new String[] {sender, body})
-            for (int i = 0; i < BANKS.length; i++) if (BANK_RE[i].matcher(s).find()) return BANKS[i][1];
+        for (int i = 0; i < BANKS.length; i++) if (BANK_RE[i].matcher(sender).find()) return BANKS[i][1];
+        // A wallet app that another sender mentions is an advert, or the other side of a payment.
+        for (int i = 0; i < BANKS.length; i++) if (BANK_RE[i].matcher(body).find() && (sender.isEmpty() || wallet(BANKS[i][1]).isEmpty())) return BANKS[i][1];
         // Any other bank in the world: the sender's name is the best one there is. Indian senders look like VM-ABCBNK-S.
         String name = sender.replaceAll("(?i)^[a-z]{2}-(?=.{3})|-[a-z]$", "").trim();
         return name.matches(".*\\p{L}.*") ? tidy(name) : "";
@@ -67,6 +70,8 @@ final class Names {
         for (String[] w : WALLETS) if (Pattern.compile(w[0], Pattern.CASE_INSENSITIVE).matcher(party).find()) return w[1];
         return "";
     }
+
+    static boolean isPhoneCompany(String sender) { return PHONE_COMPANY.matcher(sender.trim()).matches(); }
 
     /** False for a name that was only taken from the sender, which can also be a shop. */
     static boolean isKnown(String bank) {
