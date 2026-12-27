@@ -288,7 +288,7 @@ const STYLES = [
 const minus = e => ['EXPENSE', 'EMI_PAID', 'CASH'].includes(e.type);
 function wallet() {
   const all = banks(), known = all.filter(a => a.bal !== null && !a.off), cash = Math.max(0, cashLeft(cur)), rows = known.slice(0, 3).map(a => [a.bank, a.bal]).concat([['Cash in hand', cash]]), top = Math.max(1, ...rows.map(x => x[1]));
-  const list = [{key: 'all', name: 'All together', right: fmt(now(), {day: 'numeric', month: 'long'}), label: 'Total balance', amt: total(all), backTitle: 'Where it is', rows: rows.map(([n, a]) => [n, money(a, cur, true), Math.max(0, a / top)])}];
+  const list = [{key: 'all', name: 'Total balance', right: fmt(now(), {day: 'numeric', month: 'long'}), label: 'Banks and cash', amt: total(all), backTitle: 'Where it is', rows: rows.map(([n, a]) => [n, money(a, cur, true), Math.max(0, a / top)])}];
   for (const a of all.slice(0, 3)) {
     const last = data.entries.filter(e => e.bank === a.bank && e.cur === cur && e.acct && (a.acct.endsWith(e.acct) || e.acct.endsWith(a.acct)) && (minus(e) || isIn(e) || e.type === 'REFUND')).slice(0, 4), day = fmt(a.time, {day: 'numeric', month: 'short'});
     list.push({key: a.key, a, name: a.bank || 'Bank account', right: a.acct ? '•••• ' + a.acct : '', label: a.bal === null ? 'Balance' : a.moved ? 'Balance, worked out' : (a.own ? 'Balance you typed on ' : 'Balance on ') + day, amt: a.bal, last, backTitle: 'Latest payments', rows: last.map(e => [e.party || e.cat, (minus(e) ? '−' : '+') + money(e.amt, e.cur, true)])});
