@@ -106,8 +106,11 @@ public class PhoneTest {
         Robolectric.buildActivity(MainActivity.class, share).setup();
         assertEquals(1, store.ledger().entries.size());
         assertEquals(0, store.add("hello there"));
+        store.setCash("{\"since\":1,\"list\":[]}");
+        assertEquals("{\"since\":1,\"list\":[]}", new Store(app).cash());
         store.wipe();
         assertTrue(store.ledger().entries.isEmpty());
+        assertEquals("", new Store(app).cash());
     }
 
     @Test public void lockHidesThePageUntilThePersonConfirms() {

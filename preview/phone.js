@@ -9,6 +9,7 @@ const inHome = o => ({...o, cur: home, ...('amt' in o ? {amt: change(o.amt)} : {
   ...(o.body ? {body: o.body.replace(/SAR ([\d,.]*\d)/g, (_, a) => home + ' ' + (change(a.replace(/,/g, '') * 1000) / 1000).toLocaleString('en-US', {minimumFractionDigits: scale[home] >= 5 ? 0 : 2}))} : {})});
 window.Android = {
   state: () => JSON.stringify({name: 'Money Inbox', version: 'preview', now: __NOW__, canRead: true, granted: true, sample: true, added: false, home, chosen, codes, reminders, hidden, lock, preview: true}),
+  setCash() {},
   setCurrency: c => { home = c; chosen = true; },
   load: () => setTimeout(() => {
     const entries = base.entries.map(e => {

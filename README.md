@@ -1,6 +1,6 @@
 # Money Inbox
 
-A free Android app that reads bank messages and shows salary, spending, EMIs and bills in one place. People choose their own currency from a world list. It has been tested on made-up messages in English and Arabic, with bank names for India and the Gulf built in. Everything stays on the phone: the app has no internet permission. See the [privacy policy](PRIVACY.md).
+A free Android app that reads bank messages and shows salary, spending, EMIs and bills in one place. Home shows the month and each account as 3D metal cards, next to a leather wallet with the cash people carry. People choose their own currency from a world list. It has been tested on made-up messages in English and Arabic, with bank names for India and the Gulf built in. Everything stays on the phone: the app has no internet permission. See the [privacy policy](PRIVACY.md).
 
 ## Install
 
@@ -19,6 +19,7 @@ Downloads, for Android 7 or newer:
 - `core/`: reads messages and works out what is due (`Parser.java`, `Ledger.java`), with tests
 - `app/src/main/assets/`: the screens, as web pages
 - `app/src/main/java/`: the Android part
+- `wallet/`: the 3D cards, wallet, notes and coins, made with three.js. Run `npm install` and `npm run build` there to rebuild `assets/wallet3d.js`. The notes are our own designs, because central banks restrict copies of real ones
 - `preview/`: makes the web preview, with made-up data
 
 ## Build

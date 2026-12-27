@@ -1,0 +1,7 @@
+{
+  "name": "money-inbox-wallet",
+  "private": true,
+  "description": "The 3D cards and wallet on the Home screen",
+  "scripts": {"build": "esbuild wallet.js --bundle --minify --format=iife --target=chrome70 --legal-comments=eof --outfile=../app/src/main/assets/wallet3d.js"},
+  "devDependencies": {"esbuild": "0.25.12", "three": "0.170.0"}
+}
