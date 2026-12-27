@@ -21,6 +21,12 @@ public final class Entry {
     public int flow;
     /** The message is about a card, so its number may not be a bank account's. */
     public boolean card;
+    /** Debit cards pay from a bank account. Credit cards have a limit of their own, which isn't the person's money. */
+    public boolean debitCard, creditCard;
+    /** The card's own number, when the message gives one. */
+    public String cardNumber = "";
+    /** About a card whose money isn't in any of the accounts, such as a credit card. */
+    boolean outside;
     /** How many EMIs are left after this one, or -1 when the message doesn't say. */
     public int left = -1;
     /** Start of the due day in local time, or 0 when the message gives none. */

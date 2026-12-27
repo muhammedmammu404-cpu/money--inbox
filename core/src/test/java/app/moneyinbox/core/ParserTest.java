@@ -36,6 +36,20 @@ public class ParserTest {
         check("Avl Bal Rs.12,540. Rs.99 debited from a/c **1234 to VPA netflix@icici on 14-12-26", Type.EXPENSE, "INR", 99, "netflix@icici");
     }
 
+    @Test public void alRajhiLayouts() {
+        check("PoS\nBy:4390;mada-Atheer\nAmount:SAR 131\nAt:SASCO Qen\n26/1/26 10:52", Type.EXPENSE, "SAR", 131, "SASCO Qen");
+        check("Online Purchase\nCard:5916 ;Visa\nAmount:16.25USD(60.96 SAR)\nAt: HARVARD B\nFee &VAT: 1.40 SAR\nTotal due amount:62.36 SAR\nBalance:2973.79 SAR", Type.EXPENSE, "SAR", 60.96, "Harvard B");
+        check("شراء إنترنت\nبطاقة:4567;فيزا\nلدى:NETFLIX.COM\nمبلغ:USD 15.99 (SAR 60.25)", Type.EXPENSE, "SAR", 60.25, null);
+        check("Reverse Transaction\nBy:5916;Visa-Samsung Pay\nAmount:SAR 40\nAt:CAFE\nBalance:SAR 3383.01", Type.REFUND, "SAR", 40, null);
+        check("Debit: Loan Instalment\nInstalment: SAR 7166.67\nFrom: 0930\nRemaining Amount: SAR 358333.50", Type.EMI_PAID, "SAR", 7166.67, null);
+        check("حوالة داخلية صادرة\nمن0930\nبـSAR 200\nلـ4186;SOME PERSON", Type.EXPENSE, "SAR", 200, "Some Person");
+        check("شراء\nعبر:1234;مدى-أثير\nبـSAR 20\nلـPANDA\n26/1/1 10:10", Type.EXPENSE, "SAR", 20, "Panda");
+        check("حوالة داخلية واردة\nبـSAR 1170\nلـ0930\nمن4567;SOME PERSON", Type.INCOME, "SAR", 1170, "Some Person");
+        assertEquals("4268", check("Credit Transfer Local\nVia:INMA\nAmount:SAR 5000\nTo:4268\nFrom:SOME PERSON", Type.INCOME, "SAR", 5000, "Some Person").account);
+        assertEquals("2210", check("حوالة واردة\nمبلغ:SAR 8,500.00\nمن:***7788\nإلى:***2210", Type.INCOME, "SAR", 8500, null).account);
+        skip("Notification : Declined due to insufficient fund\nTransaction : Online Purchase\nCard: 2909\nAmount : SAR 78.35");
+    }
+
     @Test public void indianMoneyIn() {
         check("INR 45,000.00 credited to your A/c No XX1234 on 01/12/26 through NEFT SALARY DEC ACME PVT LTD. Avl Bal INR 51,000", Type.SALARY, "INR", 45000, null);
         check("Received Rs.500.00 in your Kotak Bank AC X1234 from rahul@okaxis on 14-12-26. UPI Ref:634512345678", Type.INCOME, "INR", 500, "rahul@okaxis");

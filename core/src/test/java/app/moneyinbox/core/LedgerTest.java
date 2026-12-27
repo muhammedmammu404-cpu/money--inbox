@@ -87,6 +87,52 @@ public class LedgerTest {
         assertTrue(build(at(12, 5, "HDFCBK", "EMI 24 of 24 of Rs.8450 debited from A/c XX1234 for your loan")).upcoming.isEmpty());
     }
 
+    @Test public void aMadaCardIsPartOfItsAccount() {
+        Ledger l = build(at(12, 1, "AlRajhiBank", "Credit Transfer Local\nVia:SNB\nAmount:SAR 5000\nTo:0930\nFrom:ACME COMPANY\nFrom:0203\n26/12/1 09:04"),
+                at(12, 2, "AlRajhiBank", "PoS\nBy:4390;mada-Atheer\nAmount:SAR 131\nAt:SASCO Qen\n2/12/26 10:52"),
+                at(12, 3, "AlRajhiBank", "شراء\nعبر:4390;مدى-أثير\nبـSAR 20\nلـPANDA\n26/12/3 10:10"),
+                at(12, 4, "AlRajhiBank", "Debit Internal Transfer\nFrom:0930\nAmount:SAR 300\nTo:SOME PERSON\nTo:4186\n26-12-4 20:10"),
+                at(12, 5, "AlRajhiBank", "ATM Withdrawal\nBy:4390\nAmount:SAR 500\nAt:Olaya"));
+        assertEquals(5, l.entries.size());
+        assertEquals(1, l.accounts.size());
+        assertEquals("0930", l.accounts.get(0).number);
+        assertEquals(5000000 - 131000 - 20000 - 300000 - 500000, l.accounts.get(0).moves.stream().mapToLong(m -> m[1]).sum());
+        for (Entry e : l.entries) assertEquals("0930", e.account);
+    }
+
+    @Test public void aCreditCardLimitIsNotABalance() {
+        Ledger l = build(at(12, 1, "AlRajhiBank", "Debit Transfer Local\nBank:SNB\nFrom:0930\nAmount:SAR 1400\nTo:SOME PERSON\nTo:5308\n26-12-1 10:53"),
+                at(12, 2, "AlRajhiBank", "Online Purchase\nBy:5916 ;Visa\nAmount:56.35 SAR\nAt:Amazon SA\nBalance:2270.94 SAR\nDate:02-12-2026 23:04"));
+        assertEquals(2, l.entries.size());
+        assertEquals(1, l.accounts.size());
+        assertEquals("0930", l.accounts.get(0).number);
+        assertEquals(1, l.accounts.get(0).moves.size());
+    }
+
+    @Test public void cardsAloneStillShowOneAccount() {
+        Ledger l = build(at(11, 1, "AlRajhiBank", "PoS\nBy:1111;mada\nAmount:SAR 10\nAt:CAFE"), at(12, 2, "AlRajhiBank", "PoS\nBy:4390;mada\nAmount:SAR 131\nAt:SASCO"),
+                at(12, 3, "AlRajhiBank", "Online Purchase\nCard:4390 ;mada\nAmount:USD 30\nAt:SHOP"));
+        assertEquals(1, l.accounts.size());
+        assertEquals("4390", l.accounts.get(0).number);
+    }
+
+    @Test public void twoRealAccountsStayApart() {
+        Ledger l = build(at(12, 1, "AlRajhiBank", "Bill Payment\nFrom:4268\nAmount:SAR 443\nService:SAUDI ELECTRIC COMPANY"), at(12, 2, "AlRajhiBank", "Deposit:Saving Account Monthly Profit\nAmount:SAR 92.80\nTo:0930"),
+                at(12, 3, "AlRajhiBank", "شراء انترنت\nبطاقة:1234;مدى\nمن:4268\nمبلغ:SAR 49.45\nلدى:Tawuniya"), at(12, 4, "AlRajhiBank", "PoS\nBy:1234;mada\nAmount:SAR 10\nAt:CAFE"));
+        assertEquals(2, l.accounts.size());
+        for (Ledger.Account a : l.accounts) assertEquals(a.number, a.number.equals("4268") ? 3 : 1, a.moves.size());
+    }
+
+    @Test public void moneyPutIntoAWalletIsNotSpent() {
+        Ledger l = build(at(12, 1, "AlRajhiBank", "Online Purchase\nBy:4390;mada\nFrom:0930\nAmount:SAR 200\nAt:Barq"), at(12, 1, "Barq", "Received 200 SAR"),
+                at(12, 2, "Barq", "شراء\nلدى HUNGERSTATION\nفيزا63.82 SAR\nرصيد 136.18\n2026-12-02 21:10"));
+        assertEquals(2, l.accounts.size());
+        assertEquals("barq", l.accounts.get(0).bank);
+        assertEquals(136180, l.accounts.get(0).balance);
+        assertEquals(63820, l.entries.stream().filter(e -> e.type == Type.EXPENSE).mapToLong(e -> e.amount).sum());
+        assertEquals(0, l.entries.stream().filter(Entry::isMoneyIn).count());
+    }
+
     @Test public void finishedLoanDropsOff() {
         assertTrue(build(at(9, 5, "HDFCBK", "INR 8,450.00 debited from XX1234. ACH D- BAJAJ FINANCE LTD")).upcoming.isEmpty());
     }

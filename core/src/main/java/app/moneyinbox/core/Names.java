@@ -22,9 +22,10 @@ final class Names {
         {"indus(?:b|ind)", "IndusInd Bank"}, {"sibsms|south indian bank", "South Indian Bank"}, {"unionb|union bank", "Union Bank"},
         {"bajaj|bajajf", "Bajaj Finance"}, {"paytm", "Paytm"}, {"rajhi|الراجحي", "Al Rajhi Bank"}, {"\\bsnb\\b|snb-|alahli|الأهلي", "SNB"},
         {"riyad ?bank|بنك الرياض", "Riyad Bank"}, {"alinma|الإنماء|الانماء", "Alinma Bank"}, {"\\bsab\\b", "SAB"}, {"stc ?(?:bank|pay)", "STC Bank"},
-        {"albilad|البلاد", "Bank Albilad"}, {"aljazira|الجزيرة", "Bank AlJazira"}, {"\\banb\\b", "ANB"}, {"\\burpay\\b", "urpay"}, {"\\bbarq\\b", "barq"},
+        {"albilad|البلاد", "Bank Albilad"}, {"aljazira|الجزيرة", "Bank AlJazira"}, {"\\banb\\b", "ANB"}, {"\\burpay\\b", "urpay"}, {"\\bbarq\\b|برق", "barq"},
         {"emirates ?nbd|enbd", "Emirates NBD"}, {"\\badcb\\b", "ADCB"}, {"\\bfab\\b", "FAB"}, {"mashreq", "Mashreq"}, {"\\bqnb\\b", "QNB"},
     };
+    private static final String[][] WALLETS = {{"\\bbarq\\b|برق", "barq"}, {"\\burpay\\b", "urpay"}, {"\\bstc ?(?:pay|bank)\\b", "STC Bank"}};
     private static final String[][] CATEGORIES = {
         {"Food", "swiggy|zomato|restaurant|cafe|coffee|starbucks|pizza|burger|kfc|mcdonald|dominos|baik|hungerstation|jahez|keeta|bakery|biryani|kitchen|food|مطعم|مطاعم|قهوة|مخبز"},
         {"Groceries", "bigbasket|blinkit|zepto|grofers|dmart|grocer|supermarket|hypermarket|lulu|panda|othaim|carrefour|danube|tamimi|farm|kirana|بقالة|تموينات|أسواق|بنده"},
@@ -59,6 +60,12 @@ final class Names {
         // Any other bank in the world: the sender's name is the best one there is. Indian senders look like VM-ABCBNK-S.
         String name = sender.replaceAll("(?i)^[a-z]{2}-(?=.{3})|-[a-z]$", "").trim();
         return name.matches(".*\\p{L}.*") ? tidy(name) : "";
+    }
+
+    /** The wallet app that a payment went to, or "" when it went anywhere else. */
+    static String wallet(String party) {
+        for (String[] w : WALLETS) if (Pattern.compile(w[0], Pattern.CASE_INSENSITIVE).matcher(party).find()) return w[1];
+        return "";
     }
 
     static boolean isIndian(String bank) { return INDIAN.contains(bank); }

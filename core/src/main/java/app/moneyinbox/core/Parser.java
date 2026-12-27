@@ -30,9 +30,9 @@ public final class Parser {
     private static final Pattern BILL = p("credit card|\\bcard\\b|statement|\\bbill\\b|electricity|broadband|postpaid|فاتورة|بطاقة");
     private static final Pattern LENDER_THANKS = p("(?:received|thank you for)[^.\\n]*(?:emi|instal?lment|loan)|(?:emi|instal?lment|loan)[^.\\n]*(?:received|successfully paid|has been paid|is paid)|تم سداد");
 
-    private static final Pattern DEBIT = p("\\bdebited\\b|\\bspent\\b|\\bpaid\\b|\\bsent\\b|withdrawn|withdrawal|\\bwithdrew\\b|\\bpurchase\\b|\\bdebit\\b(?! card)|deducted|\\btransferred\\b|\\b(?:local|internal|sarie) transfer\\b|outgoing|outward|\\bcharged\\b|\\bused (?:for|at)\\b|bill payment|\\btxn of\\b|\\btransaction of\\b|\\bmade an? (?:[^.\\n]|\\.\\d)*(?:transaction|payment)|\\d ?(?-i:DR)\\b|شراء|خصم|سحب|صادرة|سداد|دفع|مدفوعات");
-    private static final Pattern CREDIT = p("\\bcredited\\b|\\breceived\\b|\\bdeposit(?:ed)?\\b|\\bincoming\\b|inward|credit transfer|salary|\\brefund|\\breversed\\b|\\breversal\\b|\\d ?(?-i:CR)\\b|إيداع|ايداع|واردة|راتب|رواتب|استرداد|إضافة");
-    private static final Pattern REFUND = p("refund|\\breversed\\b|\\breversal\\b|cashback|استرداد|استرجاع|عكسية|عكس عملية");
+    private static final Pattern DEBIT = p("\\bdebited\\b|\\bspent\\b|\\bpaid\\b|\\bsent\\b|withdrawn|withdrawal|\\bwithdrew\\b|\\bpurchase\\b|\\bdebit\\b(?! card)|deducted|\\btransferred\\b|\\b(?:local|internal|sarie) transfer\\b|outgoing|outward|\\bcharged\\b|\\bused (?:for|at)\\b|bill payment|(?m:^\\s*pos\\b)|\\btxn of\\b|\\btransaction of\\b|\\bmade an? (?:[^.\\n]|\\.\\d)*(?:transaction|payment)|\\d ?(?-i:DR)\\b|شراء|خصم|سحب|صادرة|سداد|دفع|مدفوعات|تحويل (?:urpay|الى|إلى)|حوالة (?:محلية|داخلية)(?!\\s*واردة)");
+    private static final Pattern CREDIT = p("\\bcredited\\b|\\breceived\\b|\\bdeposit(?:ed)?\\b|\\bincoming\\b|inward|credit transfer|salary|\\brefund|\\breversed\\b|\\breversal\\b|\\breverse transaction|\\d ?(?-i:CR)\\b|إيداع|ايداع|واردة|راتب|رواتب|استرداد|إضافة");
+    private static final Pattern REFUND = p("refund|\\breversed\\b|\\breversal\\b|\\breverse transaction|cashback|استرداد|استرجاع|عكسية|عكس (?:عملية|شراء)|[إا]عادة شراء|مرتجع");
     private static final Pattern SALARY = p("\\bsalary\\b|\\bsal\\b|payroll|\\bwages\\b|راتب|رواتب");
     private static final Pattern CARD_PAYMENT = p("payment[^\\n]*received[^\\n]*(?:credit )?card|received[^\\n]*payment[^\\n]*card|(?:towards|to) (?:your )?[^.\\n]*credit card|credit card (?:bill )?payment|\\bcc payment\\b|سداد بطاقة|سداد البطاقة");
     private static final Pattern OWN = p("own account|between your accounts|self transfer|بين حساباتك|بين حساباتي");
@@ -46,18 +46,27 @@ public final class Parser {
     private static final Pattern LEFT = p("(?:remaining|pending|balance|outstanding|no\\.? of remaining) (?:no\\.? of )?(?:emis?|instal?lments?|tenure|tenor)\\s*(?:is|are|:|-)?\\s*(\\d{1,3})(?![\\d.,/])|\\b(\\d{1,3}) (?:more )?(?:emis?|instal?lments?) (?:are )?(?:remaining|pending|left|to go)|الأقساط المتبقية\\s*:?\\s*(\\d{1,3})(?![\\d.,/])");
     private static final Pattern CARD = p("\\bcards?\\b|بطاقة|\\blimit\\b|\\blmt\\b");
     private static final Pattern BALANCE = p("(?<!minimum |min )(?:\\bbal(?:ance)?\\b|الرصيد|رصيد(?:ك)?)(?! transfer| due)[^\\d\\n₹$]{0,24}?(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + ")?(?![\\d/-]))");
+    /** What a payment in another currency cost in the account's own: "16.25USD(60.96 SAR)". */
+    private static final Pattern SETTLED = p("^\\s*\\(\\s*(?:(" + CUR + ")\\s*:?\\s*" + NUM + "|" + NUM + "\\s?(" + CUR + "))\\s*\\)");
     private static final Pattern BARE = p("(?:debited|credited|deducted)\\s+(?:by|with|for)\\s+" + NUM + "(?![\\d/-])");
     private static final Pattern NOT_AMOUNT = p("(?:\\bbal(?:ance)?|limit|\\blmt|\\bfees?|\\bvat|\\bmin(?:imum)?|charges|رصيد|رسوم|ضريبة|الحد|المتبقي|remaining|outstanding|\\bo/s)[^\\d\\n]{0,24}$");
     private static final Pattern LABEL = p("(?:\\bamount|\\bamt|مبلغ|بمبلغ|القيمة|total due|total amt due|total amount due)\\s*(?:of|is)?\\s*:?\\s*$");
 
     private static final Pattern ACCOUNT = p("(?:a/c|ac|acct|account|card|loan|by|from|بطاقة|حساب|الحساب|من)\\.?\\s*(?:no\\.?|number|ending|ending with|ending in|a/c)?\\s*:?\\s*[x*.]*\\s*(\\d{3,6})(?![\\d/:-])");
     private static final Pattern MASKED = p("[x*]{1,}(\\d{3,6})(?!\\d)");
+    /** Messages with a line for each fact say which number is the card's, and which account the money left or reached. */
+    private static final String KIND = "(?:mada|مدى|visa|فيزا|master ?card|ماستر\\p{L}*|amex|debit|credit)", DIGITS = "\\s*:?\\s*[x*]*(\\d{3,})[x*]*\\s*(?:;[^\\n]*)?$";
+    private static final Pattern CARD_LINE = p("(?m)^\\s*(?:by|card|via|بطاقة|البطاقة|عبر)\\s*:?\\s*(?:" + KIND + "[^\\d\\n]{0,12})?[x*]*(\\d{4})(?!\\d)[^\\n]*$");
+    private static final Pattern FROM_LINE = p("(?m)^\\s*(?:from|من)" + DIGITS), TO_LINE = p("(?m)^\\s*(?:to|الى|إلى|لـ|ل)" + DIGITS);
+    private static final Pattern DEBIT_CARD = p("\\bmada\\b|مدى|\\bdebit card|\\batm\\b|صراف"), CREDIT_CARD = p("\\bvisa\\b|فيزا|master ?card|ماستر|\\bamex\\b|credit card|ائتمان|\\blimit\\b|\\blmt\\b");
     private static final Pattern REF = p("(?:upi|ref(?:erence)?|rrn|utr|imps|neft|txn)(?:\\s*(?:ref|no|id|number)?\\.?){0,2}\\s*[:/#-]?\\s*(\\d{9,16})");
 
     private static final String END = "(?=\\s+(?:credited|on|ref|refno|upi|via|for|from|dated|with|and|towards|using|in)\\b|\\s+(?:في|بتاريخ|مبلغ)|\\s*[.;,(\\n]|\\s*-\\s*(?:ref|upi)|\\s*$)";
     private static final Pattern VPA = p("\\bvpa\\s+([\\w.-]+@\\w+)(?:\\s*\\(?([a-z][a-z .&]+?)\\)?(?=\\s+on\\b|\\s*[(.]|\\s*$))?");
     private static final Pattern ICICI = p(";\\s*([^;]{2,40}?)\\s+credited");
     private static final Pattern OUT_LABEL = p("(?m)^\\s*(?:at|to|merchant|beneficiary|biller|لدى|إلى|الى|المستفيد|المفوتر)\\s*:\\s*([^\\n]*\\p{L}[^\\n]*)$");
+    /** "لـPANDA" and "لـ4186;NAME", as Al Rajhi writes who was paid, and "من4567;NAME" for who paid. */
+    private static final Pattern OUT_SHORT = p("(?m)^\\s*ل\\s+(?:[x*\\d]+\\s*;)?\\s*([^\\n]*\\p{L}[^\\n]*)$"), IN_SHORT = p("(?m)^\\s*من\\s*[x*\\d]+\\s*;\\s*([^\\n]*\\p{L}[^\\n]*)$");
     private static final Pattern IN_LABEL = p("(?m)^\\s*(?:from|sender|by|من|المرسل|المحول)\\s*:\\s*([^\\n]*\\p{L}[^\\n]*)$");
     private static final Pattern OUT = p("(?:\\btrf to|\\btransfer to|\\b(?:transaction|payment|purchase) with|\\bat|\\bto|\\btowards|لدى|إلى|الى)\\s*:?\\s+(?!(?:your|a/c|ac|acct|account|vpa|block|know|be|pay)\\b)([\\p{L}\\d][^\\n]{1,60}?)" + END);
     private static final Pattern IN = p("(?:\\btransfer from|\\bfrom|\\bby|من)\\s*:?\\s+(?!(?:your|a/c|ac|acct|account|vpa|rs|inr|sar|neft|imps|upi)\\b)([\\p{L}][^\\n]{1,60}?)" + END);
@@ -69,6 +78,28 @@ public final class Parser {
 
     /** Home is the person's own currency. It settles signs that several countries share, such as $ and Rs. */
     public static Entry parse(Message msg, String home) {
+        Entry e = read(msg, home);
+        if (e != null) numbers(e, digits(msg.body));
+        return e;
+    }
+
+    /** Tells the person's own account from their card and from the other side of a transfer. */
+    private static void numbers(Entry e, String text) {
+        Matcher card = CARD_LINE.matcher(text), from = FROM_LINE.matcher(text), to = TO_LINE.matcher(text);
+        boolean hasCard = card.find(), hasFrom = from.find(), hasTo = to.find();
+        String about = hasCard ? card.group() : text;
+        if (hasCard || hasFrom || hasTo) {
+            Matcher own = e.flow > 0 ? hasTo ? to : null : hasFrom ? from : null;
+            if (hasCard) e.cardNumber = card.group(1);
+            e.card = own == null && hasCard;
+            e.account = own != null ? last4(own.group(1)) : e.cardNumber;
+        } else if (e.card) e.cardNumber = e.account;
+        if (e.cardNumber.isEmpty() && !e.card) return;
+        e.debitCard = has(DEBIT_CARD, about) || !has(CREDIT_CARD, about) && has(ATM, text);
+        e.creditCard = !e.debitCard && has(CREDIT_CARD, about);
+    }
+
+    private static Entry read(Message msg, String home) {
         String sender = msg.sender.trim();
         if (has(PHONE, sender) || has(PROMO_SENDER, sender)) return null;
         String body = digits(msg.body).trim();
@@ -191,6 +222,12 @@ public final class Parser {
             if (num == null || labelled) {
                 num = prefix ? m.group(2) : m.group(3);
                 e.currency = cur;
+                Matcher own = SETTLED.matcher(text.substring(m.end()));
+                String settled = own.find() ? Currencies.code(own.group(1) != null ? own.group(1) : own.group(4), home) : "";
+                if (!settled.isEmpty()) {
+                    num = own.group(2) != null ? own.group(2) : own.group(3);
+                    e.currency = settled;
+                }
             }
             if (labelled) break;
         }
@@ -208,14 +245,15 @@ public final class Parser {
     private static String account(String text) {
         Matcher m = MASKED.matcher(text);
         if (!m.find()) { m = ACCOUNT.matcher(text); if (!m.find()) return ""; }
-        String s = m.group(1);
-        return s.length() > 4 ? s.substring(s.length() - 4) : s;
+        return last4(m.group(1));
     }
+
+    private static String last4(String s) { return s.length() > 4 ? s.substring(s.length() - 4) : s; }
 
     private static String outParty(String text) {
         Matcher m = VPA.matcher(text);
         if (m.find()) return Names.tidy(m.group(2) != null ? m.group(2) : m.group(1));
-        for (Pattern re : new Pattern[] {ICICI, OUT_LABEL, OUT}) {
+        for (Pattern re : new Pattern[] {ICICI, OUT_LABEL, OUT_SHORT, OUT}) {
             m = re.matcher(text);
             if (m.find()) return Names.tidy(m.group(1));
         }
@@ -225,7 +263,7 @@ public final class Parser {
     private static String inParty(String text) {
         Matcher m = VPA.matcher(text);
         if (m.find()) return Names.tidy(m.group(2) != null ? m.group(2) : m.group(1));
-        for (Pattern re : new Pattern[] {IN_LABEL, IN, NEFT_NAME}) {
+        for (Pattern re : new Pattern[] {IN_LABEL, IN_SHORT, IN, NEFT_NAME}) {
             m = re.matcher(text);
             if (m.find()) return Names.tidy(m.group(1));
         }
@@ -237,6 +275,8 @@ public final class Parser {
     /** Arabic-Indic digits and separators to ASCII, and invisible direction marks removed. */
     static String digits(String s) {
         StringBuilder b = new StringBuilder(s.length());
+        // Arabic messages join a letter to a name or an amount with a long stroke: "بـSAR 20". Inside a word it is only decoration.
+        s = s.replaceAll("(?<=[ء-غف-ي]{2})ـ+(?=[ء-غف-ي])", "").replace('ـ', ' ');
         for (char c : s.toCharArray()) {
             if (c >= '\u0660' && c <= '\u0669') b.append((char) (c - '\u0660' + '0'));
             else if (c == '\u066b') b.append('.');

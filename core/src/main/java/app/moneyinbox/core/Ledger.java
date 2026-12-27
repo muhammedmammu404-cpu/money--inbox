@@ -4,9 +4,12 @@ import app.moneyinbox.core.Entry.Type;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Every entry from a set of messages, without repeats, and the payments that are coming up. */
 public final class Ledger {
@@ -48,8 +51,10 @@ public final class Ledger {
             if (e != null) all.add(e);
         }
         Collections.sort(all, (a, b) -> Long.compare(a.time, b.time));
+        joinCards(all);
         l.findAccounts(all);
         l.addWithoutRepeats(all);
+        l.findTopUps();
         for (Entry e : l.entries) correct(e, corrections);
         l.findUpcoming(now);
         Collections.reverse(l.entries);
@@ -69,11 +74,82 @@ public final class Ledger {
     /** In and out are kept apart, so that "Ahmed is family" on money sent doesn't change money received. */
     public static String partyKey(Entry e) { return (e.isMoneyIn() ? "in:" : "out:") + e.party.toLowerCase(Locale.ROOT); }
 
+    /**
+     * Puts what was paid with a debit card under the account it is paid from. The bank names the card in some
+     * messages and the account in others, so without this one account looks like two.
+     */
+    private static void joinCards(List<Entry> all) {
+        Map<String, Map<String, Integer>> numbers = new HashMap<>();
+        Map<String, String> paidFrom = new HashMap<>(), newest = new HashMap<>();
+        Map<String, Map<String, Integer>> uses = new HashMap<>();
+        Set<String> debit = new HashSet<>(), withAccount = new HashSet<>();
+        for (Entry e : all) {
+            String card = e.bank + '|' + e.cardNumber, place = e.bank + '|' + e.currency;
+            if (e.debitCard && !e.cardNumber.isEmpty()) debit.add(card);
+            if (e.bank.isEmpty() || e.card || e.account.isEmpty() || e.balance < 0 && e.flow == 0) continue;
+            Map<String, Integer> found = numbers.computeIfAbsent(place, k -> new LinkedHashMap<>());
+            String same = match(found, e.account);
+            found.merge(same == null ? e.account : same, 1, Integer::sum);
+            withAccount.add(e.bank);
+            if (!e.cardNumber.isEmpty() && !e.creditCard) { debit.add(card); paidFrom.put(card, e.account); }
+        }
+        for (Entry e : all) {
+            if (!e.card || !debit.contains(e.bank + '|' + e.cardNumber)) continue;
+            newest.put(e.bank, e.cardNumber);
+            uses.computeIfAbsent(e.bank, k -> new HashMap<>()).merge(e.currency, 1, Integer::sum);
+        }
+        for (Entry e : all) {
+            if (e.bank.isEmpty()) continue;
+            String card = e.bank + '|' + e.cardNumber, place = e.bank + '|' + e.currency;
+            Map<String, Integer> found = numbers.getOrDefault(place, Collections.emptyMap());
+            if (!e.card) {
+                // A bank that leaves the number out some of the time isn't a second account.
+                if (e.account.isEmpty() && found.size() == 1) e.account = found.keySet().iterator().next();
+            } else if (!e.account.isEmpty() && match(found, e.account) != null) {
+                e.card = false;
+            } else if (debit.contains(card) || e.debitCard && e.cardNumber.isEmpty()) {
+                String account = paidFrom.get(card);
+                if (account == null && !found.isEmpty()) account = most(found);
+                // A card used abroad isn't an account in that country's currency.
+                if (account == null && !withAccount.contains(e.bank) && uses.containsKey(e.bank) && most(uses.get(e.bank)).equals(e.currency)) account = newest.get(e.bank);
+                if (account == null || found.isEmpty() && withAccount.contains(e.bank)) { e.outside = true; continue; }
+                e.account = account;
+                e.card = false;
+            } else e.outside = withAccount.contains(e.bank) || uses.containsKey(e.bank);
+        }
+    }
+
+    private static String most(Map<String, Integer> counts) { return Collections.max(counts.entrySet(), Map.Entry.comparingByValue()).getKey(); }
+
+    /** Banks hide a different number of digits from one message to the next. */
+    private static String match(Map<String, Integer> numbers, String number) {
+        for (String n : numbers.keySet()) if (n.endsWith(number) || number.endsWith(n)) return n;
+        return null;
+    }
+
+    /** Money put into the person's own wallet app is still theirs. What they pay from the wallet is the spending. */
+    private void findTopUps() {
+        Set<String> banks = new HashSet<>();
+        for (Entry e : entries) banks.add(e.bank);
+        for (Entry e : entries) {
+            String wallet = e.type == Type.EXPENSE ? Names.wallet(e.party) : "";
+            if (wallet.isEmpty() || wallet.equals(e.bank) || !banks.contains(wallet)) continue;
+            e.type = Type.TRANSFER;
+            e.category = "Transfer";
+            for (Entry in : entries)
+                if (in.type == Type.INCOME && in.bank.equals(wallet) && in.amount == e.amount && in.currency.equals(e.currency) && Math.abs(in.time - e.time) < Dates.DAY / 12) {
+                    in.type = Type.TRANSFER;
+                    in.category = "Transfer";
+                    break;
+                }
+        }
+    }
+
     private void findAccounts(List<Entry> all) {
         for (int i = all.size() - 1; i >= 0; i--) {
             Entry e = all.get(i);
             // A lender's message can hold a loan number, and a reminder moves no money.
-            if (e.bank.isEmpty() || e.balance < 0 && (e.flow == 0 || e.account.isEmpty())) continue;
+            if (e.outside || e.bank.isEmpty() || e.balance < 0 && (e.flow == 0 || e.account.isEmpty())) continue;
             Account a = accountOf(e);
             if (a == null) {
                 a = new Account();
