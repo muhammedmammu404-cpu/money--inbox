@@ -59,7 +59,7 @@ const PATHS = {
   'EMI': 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5', 'in': 'M12 4v14M6 12l6 6 6-6', 'Transfer': 'M4 8h15l-4-4M20 16H5l4 4', 'Refund': 'M4 9h11a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4',
   'add': 'M12 5v14M5 12h14', 'list': 'M4 6h16M4 12h16M4 18h10', 'help': 'M4 5h16v11H9l-5 4zM12 8v3M12 13.500h.01', 'lock': 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
   'eye': 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'shut': 'M4 4l16 16M10 5.200C17 4 22 12 22 12s-1 2-3 4M6 7.500C3.500 9.500 2 12 2 12s4 7 10 7c1.500 0 3-.4 4-1',
-  'bell': 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', 'msg': 'M4 5h16v12H9l-5 3z', 'bin': 'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14', 'star': 'M4 14V5h16v14H4M8 9h8M8 13h5', 'down': 'm6 9 6 6 6-6', 'coin': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM14.500 9.500c-.5-1-1.500-1.500-2.500-1.500-1.500 0-2.500.8-2.500 2s1 1.700 2.500 2 2.500.8 2.500 2-1 2-2.500 2c-1 0-2-.5-2.500-1.500M12 6.500V8M12 16v1.500', 'next': 'm9 5 7 7-7 7', 'prev': 'm15 5-7 7 7 7',
+  'Bank': 'M4 10l8-6 8 6zM6 10v8M10 10v8M14 10v8M18 10v8M4 20h16', 'bell': 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', 'msg': 'M4 5h16v12H9l-5 3z', 'bin': 'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14', 'star': 'M4 14V5h16v14H4M8 9h8M8 13h5', 'down': 'm6 9 6 6 6-6', 'coin': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM14.500 9.500c-.5-1-1.500-1.500-2.500-1.500-1.500 0-2.500.8-2.500 2s1 1.700 2.500 2 2.500.8 2.500 2-1 2-2.500 2c-1 0-2-.5-2.500-1.500M12 6.500V8M12 16v1.500', 'next': 'm9 5 7 7-7 7', 'prev': 'm15 5-7 7 7 7',
   'gear': 'M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM10.300 3h3.400l.5 2.500 1.700 1 2.400-.9 1.700 3-1.900 1.600v2l1.900 1.600-1.700 3-2.400-.9-1.700 1-.5 2.500h-3.400l-.5-2.500-1.700-1-2.400.9-1.700-3 1.900-1.600v-2L4 8.600l1.700-3 2.400.9 1.700-1z',
   'search': 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500 20 20', 'close': 'M6 6l12 12M18 6 6 18', 'tick': 'm5 12 5 5 9-10', 'back': 'M20 12H5M11 6l-6 6 6 6', 'clock': 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 8v4l3 2', 'warn': 'M12 4 3 19h18zM12 10v4M12 16.500h.01', 'chart': 'M5 20V11M12 20V4M19 20v-6',
   'inbox': 'M3 13h5l2 3h4l2-3h5v7H3zM7 9h10M7 5h10',
@@ -133,28 +133,54 @@ const cashEntries = () => cashPaid(cur).map(p => ({id: 'cash:' + p.id, type: 'CA
 
 /*
  * What the person told the app: ends {loan: the month of the last EMI, counted from year 0},
- * bal {account: {amt, time}} for a balance they typed, and skip {account: true} for one that doesn't count in the total.
+ * and bal {account: {amt, time}} for a balance they typed. Their banks are explained further down.
  */
-let samplePlan = null, plan = {ends: {}, bal: {}, skip: {}};
+let samplePlan = null, plan = {ends: {}, bal: {}, use: {}, split: {}, extra: []};
 function openPlan() {
   if (state.sample) plan = samplePlan = samplePlan || {};
   else {
     samplePlan = null;
     try { plan = JSON.parse(state.plan || '{}'); } catch (damaged) { plan = {}; }
   }
-  for (const k of ['ends', 'bal', 'skip']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
+  for (const k of ['ends', 'bal', 'use', 'split']) if (!plan[k] || typeof plan[k] !== 'object') plan[k] = {};
+  if (!Array.isArray(plan.extra)) plan.extra = [];
 }
 function savePlan() { if (!state.sample) { app.setPlan(JSON.stringify(plan)); state.plan = JSON.stringify(plan); } }
 
-/** The bank accounts in this currency. A balance is the newest one that the bank or the person gave, with what moved after it. */
+/*
+ * Banks. The messages say which banks there may be, and the person says which of those are theirs. Until then no bank is shown.
+ * In the plan: ready once they chose, use {bank: true or false}, split {bank: true} when they have several accounts there,
+ * and extra [bank] for one that sends no messages.
+ */
+let raw = data, draft = null;
+const found = () => [...new Set(raw.accounts.map(a => a.bank).filter(Boolean))];
+const uses = b => plan.use[b] === undefined ? !!state.sample : plan.use[b];
+const needsSetup = () => loaded && !state.sample && !plan.ready && found().length > 0;
+/** Leaves out the banks that aren't the person's, with everything that came from them. */
+function keepMine() {
+  const not = found().filter(b => !uses(b)), mine = x => !not.includes(x.bank);
+  data = {...raw, entries: raw.entries.filter(mine), upcoming: raw.upcoming.filter(mine), accounts: raw.accounts.filter(mine), many: found().filter(uses).length > 1};
+}
+
+/**
+ * The person's banks in this currency, one for each, because a bank can write a card, a wallet and an account with different numbers.
+ * A balance is the newest one that the bank or the person gave, with what moved after it.
+ */
 function banks() {
-  return data.accounts.filter(a => a.cur === cur).map(a => {
-    const key = [a.bank, a.acct, a.cur].join('|'), own = plan.bal[key], base = own && own.time > a.time ? own : a.time ? {amt: a.bal, time: a.time} : null;
-    const later = base ? (a.moves || []).filter(m => m[0] > base.time) : [];
-    return {key, bank: a.bank, acct: a.acct, off: !!plan.skip[key], own: base === own && !!own, time: base ? base.time : 0, moved: later.length > 0, bal: base ? base.amt + later.reduce((s, m) => s + m[1], 0) : null};
+  const groups = {};
+  for (const a of data.accounts) if (a.cur === cur) (groups[plan.split[a.bank] ? a.bank + '|' + a.acct : a.bank + '|'] = groups[plan.split[a.bank] ? a.bank + '|' + a.acct : a.bank + '|'] || []).push(a);
+  for (const b of plan.extra) if (uses(b) && cur === state.home && !data.accounts.some(a => a.bank === b)) groups[b + '|'] = [{bank: b, acct: '', bal: -1, time: 0, moves: []}];
+  return Object.keys(groups).map(g => {
+    const list = groups[g], a = list.reduce((x, y) => y.time > x.time ? y : x), key = g + '|' + cur, whole = g.endsWith('|');
+    const own = Object.keys(plan.bal).filter(k => whole ? k.startsWith(g) && k.endsWith('|' + cur) : k === key).map(k => plan.bal[k]).sort((x, y) => y.time - x.time)[0];
+    const base = own && own.time > a.time ? own : a.time ? {amt: a.bal, time: a.time} : null;
+    const later = base ? [].concat(...list.map(x => x.moves || [])).filter(m => m[0] > base.time) : [];
+    return {key, bank: a.bank, acct: list.length === 1 ? a.acct : '', whole, all: list.map(x => x.acct).filter(Boolean), own: base === own && !!own, time: base ? base.time : 0, moved: later.length > 0, bal: base ? base.amt + later.reduce((s, m) => s + m[1], 0) : null};
   });
 }
-const total = list => sum(list.filter(a => a.bal !== null && !a.off).map(a => ({amt: a.bal})), () => true) + Math.max(0, cashLeft(cur));
+const has = (a, acct) => !!acct && a.all.some(n => n.endsWith(acct) || acct.endsWith(n));
+const inBank = (a, e) => e.bank === a.bank && (a.whole || has(a, e.acct));
+const total = list => sum(list.filter(a => a.bal !== null).map(a => ({amt: a.bal})), () => true) + Math.max(0, cashLeft(cur));
 
 const monthNo = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
 const monthName = n => fmt(new Date(Math.floor(n / 12), n % 12, 1), {month: 'short', year: 'numeric'});
@@ -165,9 +191,9 @@ const lastEmi = u => monthNo(u.due) + toPay(u) - 1;
 const coming = () => data.upcoming.filter(u => !u.emi || toPay(u) !== 0);
 /** The account an EMI is paid from, when it has too little for it and for the EMIs before it. */
 function tooLow(u) {
-  const n = days(u.due), from = u.emi && u.cur === cur && n >= 0 && n <= 10 && u.acct && banks().find(a => a.acct && a.bal !== null && (a.acct.endsWith(u.acct) || u.acct.endsWith(a.acct)));
+  const n = days(u.due), from = u.emi && u.cur === cur && n >= 0 && n <= 10 && u.acct && banks().find(a => a.bal !== null && a.bank === u.bank && has(a, u.acct));
   if (!from) return null;
-  const need = sum(coming(), x => x.emi && x.cur === cur && x.acct === u.acct && x.due <= u.due && days(x.due) >= 0);
+  const need = sum(coming(), x => x.emi && x.cur === cur && x.bank === u.bank && x.acct === u.acct && x.due <= u.due && days(x.due) >= 0);
   return from.bal < need ? {from, need} : null;
 }
 const warning = u => { const low = tooLow(u); return low ? `<div class="warn" role="note">${icon('warn')}<span><b>${esc(low.from.bank)} is too low for this EMI</b>It has ${money(low.from.bal, cur)}. You need ${money(low.need, cur)} by ${fmt(u.due, {day: 'numeric', month: 'short'})}.</span></div>` : ''; };
@@ -211,7 +237,7 @@ function upcomingRow(u) {
 }
 function txRow(e, dated) {
   const plus = isIn(e) || e.type === 'REFUND', off = isDue(e) || e.type === 'IGNORED' || e.type === 'TRANSFER';
-  const label = isDue(e) ? 'Payment reminder' : e.type === 'CASH' ? e.cat + ', paid in cash' : e.type === 'IGNORED' ? 'Ignored' : e.type === 'TRANSFER' ? 'Transfer, not counted' : e.cat + (e.bank && data.accounts.length > 1 ? ', ' + e.bank : '');
+  const label = isDue(e) ? 'Payment reminder' : e.type === 'CASH' ? e.cat + ', paid in cash' : e.type === 'IGNORED' ? 'Ignored' : e.type === 'TRANSFER' ? 'Transfer, not counted' : e.cat + (e.bank && data.many ? ', ' + e.bank : '');
   const n = days(e.time), more = dated ? (n === 0 ? 'Today' : n === -1 ? 'Yesterday' : fmt(e.time, {day: 'numeric', month: 'short'})) : fmt(e.time, {hour: '2-digit', minute: '2-digit'});
   return `<button class="row" data-do="open" data-v="${esc(e.id)}">${eIcon(e)}<span><b>${esc(e.party || 'Unknown')}</b><span class="sm mut">${esc(label)}</span></span><span class="end"><span class="amt ${off ? 'mut' : plus ? 'plus' : ''}">${off ? '' : plus ? '+' : '−'}${money(e.amt, e.cur)}</span><br><span class="sm mut">${more}</span></span></button>`;
 }
@@ -221,6 +247,7 @@ const catRow = (c, a, max, before) => {
   return `<button class="row" data-do="cat" data-v="${esc(c)}">${dot(c)}<span><span style="display:flex;justify-content:space-between;gap:12px"><b>${esc(c)}</b><span class="amt">${money(a, cur, true)}</span></span><span class="meter"><i style="--w:${a / max * 100}%"></i></span>${text ? `<span class="sm mut" style="display:block;margin-top:6px">${text}</span>` : ''}</span></button>`;
 };
 const byAmount = o => Object.entries(o).sort((a, b) => (b[1].amt || b[1]) - (a[1].amt || a[1]));
+const bankRows = () => found().concat(draft.extra.filter(b => !found().includes(b)));
 const setRow = (act, ic, tone, title, sub, on) => `<button class="row" data-do="${act}" ${act === 'feedback' ? 'data-v=""' : act === 'currency' ? 'data-v="mine"' : ''} ${on === undefined ? '' : `role="switch" aria-checked="${on}"`}>${dot(ic, tone)}<span><b>${title}</b><span class="sm mut">${sub}</span></span>${on === undefined ? `<span class="go2">${icon('next')}</span>` : '<span class="sw"></span>'}</button>`;
 
 const views = {
@@ -236,7 +263,7 @@ const views = {
   /** The list of payments. The Spending tab opens on it; other pages open it filtered, with a way back. */
   activity() {
     const q = query.trim().toLowerCase();
-    const list = data.entries.concat(cashEntries()).sort((a, b) => b.time - a.time).filter(e => e.cur === cur && (!only || e.bank === only.bank && e.acct && (only.acct.endsWith(e.acct) || e.acct.endsWith(only.acct))) && (filter === 'all' || filter === 'in' && (isIn(e) || e.type === 'REFUND') || filter === 'spend' && (e.type === 'EXPENSE' || e.type === 'CASH') || filter === 'emi' && (e.type === 'EMI_PAID' || e.type === 'EMI_DUE') || filter === 'move' && e.type === 'TRANSFER')
+    const list = data.entries.concat(cashEntries()).sort((a, b) => b.time - a.time).filter(e => e.cur === cur && (!only || inBank(only, e)) && (filter === 'all' || filter === 'in' && (isIn(e) || e.type === 'REFUND') || filter === 'spend' && (e.type === 'EXPENSE' || e.type === 'CASH') || filter === 'emi' && (e.type === 'EMI_PAID' || e.type === 'EMI_DUE') || filter === 'move' && e.type === 'TRANSFER')
       && (!cat || e.cat === cat && (e.type === 'EXPENSE' || e.type === 'CASH') && e.time >= monthStart(month) && e.time < monthStart(month + 1)) && (!q || (e.party + ' ' + e.cat + ' ' + e.bank + ' ' + e.body).toLowerCase().includes(q)));
     let last = '', out = '';
     for (const e of list.slice(0, shown)) {
@@ -246,7 +273,7 @@ const views = {
     }
     if (last) out += '</div>';
     return (tab === 'spending' ? spendTop() : backBar('Payments')) + sampleNote() + `<div class="find">${icon('search')}<input type="search" id="q" placeholder="Search" aria-label="Search by name, bank or message" value="${esc(query)}"></div>
-      <div class="chips" role="group" aria-label="Show">${cat || only ? `<button data-do="uncat" aria-pressed="true"><span>${only ? esc(only.bank + ' ' + only.acct) : esc(cat) + ', ' + fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
+      <div class="chips" role="group" aria-label="Show">${cat || only ? `<button data-do="uncat" aria-pressed="true"><span>${only ? esc((only.bank + ' ' + only.acct).trim()) : esc(cat) + ', ' + fmt(monthStart(month), {month: 'long'})}${icon('close')}</span></button>` : Object.entries(FILTERS).map(([k, v]) => `<button data-do="filter" data-v="${k}" aria-pressed="${k === filter}"><span>${k === filter ? icon('tick') : ''}${v}</span></button>`).join('')}</div>
       <div id="list">${out || nothing('search', 'Nothing found', currencies().length > 1 ? 'Try another filter or search. To see another currency, change it on Home.' : 'Try another filter or search.')}${list.length > shown ? '<div style="padding:4px 16px"><button class="btn" data-do="more">Show more</button></div>' : ''}</div>`;
   },
 
@@ -282,9 +309,22 @@ const views = {
       + (past.length ? head('Paid lately') + card(past.map(e => txRow(e, true)).join('')) : '');
   },
 
+  /** Setup, the first time after the messages were read. Later it opens from Settings. */
+  banks() {
+    const first = !plan.ready && !state.sample, on = b => !!draft.use[b];
+    const about = b => { const l = raw.entries.filter(e => e.bank === b); return l.length ? `${l.length} ${l.length === 1 ? 'payment' : 'payments'}, latest ${fmt(l[0].time, {day: 'numeric', month: 'short'})}` : 'You added this one'; };
+    const several = b => Object.values(raw.accounts.filter(a => a.bank === b).reduce((n, a) => ({...n, [a.cur]: (n[a.cur] || 0) + 1}), {})).some(n => n > 1);
+    const sw = (act, b, title, sub, yes) => `<button class="row" data-do="${act}" data-v="${esc(b)}" role="switch" aria-checked="${yes}">${act === 'useBank' ? dot('Bank', 'blue') : '<span></span>'}<span><b>${title}</b><span class="sm mut">${sub}</span></span><span class="sw"></span></button>`;
+    const list = bankRows(), n = list.filter(on).length;
+    return (first ? `<header class="bar"><h1>Your banks</h1></header>` : backBar('My banks')) + sampleNote()
+      + `<p class="lead">${list.length ? 'These banks send you messages. Turn on the ones you use, and each gets one card. The others are left out, with their payments.' : 'No bank messages found yet.'}</p>`
+      + (list.length ? card(list.map(b => sw('useBank', b, esc(b), about(b), on(b)) + (on(b) && several(b) ? sw('splitBank', b, 'I have more than one account here', 'Turn on to show each account by itself', !!draft.split[b]) : '')).join('')) : '')
+      + `<div style="padding:0 16px"><button class="btn" data-do="otherBank">Add another bank</button><button class="btn go" data-do="banksSave">${first ? n ? `Continue with ${n} ${n === 1 ? 'bank' : 'banks'}` : 'Continue without a bank' : 'Save'}</button></div>`;
+  },
+
   settings: () => `<header class="bar back"><button class="ico" data-do="leave" aria-label="Back">${icon('back')}</button><h1>Settings</h1></header>
     ${head('Security')}${card(setRow('lock', 'lock', 'blue', 'App lock', 'Open with fingerprint, face or phone PIN', state.lock) + setRow('hide', 'shut', 'blue', 'Hide amounts', 'Show dots in place of numbers', state.hidden))}
-    ${head('Money')}${card(setRow('currency', 'coin', 'gold', 'My currency', esc(curName(state.home)) + ', ' + state.home))}
+    ${head('Money')}${card(setRow('myBanks', 'Bank', 'blue', 'My banks', banks().map(a => esc(a.bank)).filter((b, i, l) => l.indexOf(b) === i).join(', ') || 'None yet') + setRow('currency', 'coin', 'gold', 'My currency', esc(curName(state.home)) + ', ' + state.home))}
     ${head('Messages')}${card((state.canRead ? setRow(state.granted ? 'appSettings' : 'askRead', 'msg', 'green', state.granted ? 'Reading bank messages' : 'Allow bank messages', state.granted ? 'The last 12 months, each time you open the app' : 'Needed to find your salary, spending and EMIs') : '') + setRow('paste', 'add', 'green', 'Add a message', 'Paste it, or use Share in your messages app') + setRow('reminders', 'bell', 'green', 'EMI and bill reminders', 'Three days before, and on the day', state.reminders))}
     ${head('Help')}${card(setRow('feedback', 'help', 'violet', 'Send feedback', 'You see the text before it is sent') + setRow('sample', 'star', 'violet', 'Sample data', 'Show made-up messages in place of yours', state.sample) + setRow('wipe', 'bin', 'rose', 'Delete what I added', 'Added messages, cash, balances and corrections. Your SMS stays'))}
     ${head('Privacy')}<p style="margin:0 20px">Everything is worked out on this phone. The app has no internet permission, so it cannot send your messages anywhere. Feedback goes out only through an app you pick.</p><p class="sm mut" style="margin:12px 20px 0">${esc(state.name)} test version ${esc(state.version)}. Not a bank, and not connected to your bank.</p>`,
@@ -299,10 +339,10 @@ const STYLES = [
 ];
 const minus = e => ['EXPENSE', 'EMI_PAID', 'CASH'].includes(e.type);
 function wallet() {
-  const all = banks(), known = all.filter(a => a.bal !== null && !a.off), cash = Math.max(0, cashLeft(cur)), rows = known.slice(0, 3).map(a => [a.bank, a.bal]).concat([['Cash in hand', cash]]), top = Math.max(1, ...rows.map(x => x[1]));
-  const list = [{key: 'all', name: 'Total balance', right: fmt(now(), {day: 'numeric', month: 'long'}), label: 'Banks and cash', amt: total(all), backTitle: 'Where it is', rows: rows.map(([n, a]) => [n, money(a, cur, true), Math.max(0, a / top)])}];
+  const all = banks(), known = all.filter(a => a.bal !== null), cash = Math.max(0, cashLeft(cur)), rows = known.slice(0, 3).map(a => [a.bank, a.bal]).concat([['Cash in hand', cash]]), top = Math.max(1, ...rows.map(x => x[1]));
+  const list = [{key: 'all', name: 'Total balance', right: fmt(now(), {day: 'numeric', month: 'long'}), label: 'Banks and cash', amt: all.length && !known.length && !cash ? null : total(all), backTitle: 'Where it is', rows: rows.map(([n, a]) => [n, money(a, cur, true), Math.max(0, a / top)])}];
   for (const a of all.slice(0, 3)) {
-    const last = data.entries.filter(e => e.bank === a.bank && e.cur === cur && e.acct && (a.acct.endsWith(e.acct) || e.acct.endsWith(a.acct)) && (minus(e) || isIn(e) || e.type === 'REFUND')).slice(0, 4), day = fmt(a.time, {day: 'numeric', month: 'short'});
+    const last = data.entries.filter(e => e.cur === cur && inBank(a, e) && (minus(e) || isIn(e) || e.type === 'REFUND')).slice(0, 4), day = fmt(a.time, {day: 'numeric', month: 'short'});
     list.push({key: a.key, a, name: a.bank || 'Bank account', right: a.acct ? '•••• ' + a.acct : '', label: a.bal === null ? 'Balance' : a.moved ? 'Balance, worked out' : (a.own ? 'Balance you typed on ' : 'Balance on ') + day, amt: a.bal, last, backTitle: 'Latest payments', rows: last.map(e => [e.party || e.cat, (minus(e) ? '−' : '+') + money(e.amt, e.cur, true)])});
   }
   list.forEach((c, i) => { c.style = STYLES[i]; });
@@ -327,8 +367,9 @@ function under(back) {
   if (stage) stage.canvas.setAttribute('aria-label', c.key === 'cash' ? `Wallet with ${money(cashLeft(cur), cur)} in cash` : `${c.name} card, ${back ? 'back' : 'front'}. ${c.label}: ${c.amt === null ? 'not known' : money(c.amt, cur, c.whole)}`);
   const box = html => `<div class="card pad info">${html}</div>`;
   if (c.key === 'all') {
-    const t = totals(0), next = coming().find(u => u.emi && u.cur === cur), missing = banks().filter(a => a.bal === null && !a.off);
+    const t = totals(0), next = coming().find(u => u.emi && u.cur === cur), missing = banks().filter(a => a.bal === null), fresh = plan.ready ? found().filter(b => plan.use[b] === undefined) : [];
     el.innerHTML = (next ? warning(next) : '')
+      + fresh.slice(0, 1).map(b => `<div class="warn info" role="note">${icon('add')}<span><b>Do you use ${esc(b)}?</b>There are new messages from it.<span class="yesno"><button data-do="addBank" data-v="${esc(b)}">Yes, add it</button><button data-do="notMine" data-v="${esc(b)}">No</button></span></span></div>`).join('')
       + missing.slice(0, 2).map(a => `<div class="warn info" role="note">${icon('add')}<span><b>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''} isn’t in the total</b>Its messages don’t say the balance.<button data-do="balance" data-v="${esc(a.key)}">Type the balance</button></span></div>`).join('')
       + card(`<button class="row" data-tab="spending">${dot('Shopping')}<span><b>Spent this month</b><span class="sm mut">${byAmount(t.cats).length ? 'Most on ' + esc(byAmount(t.cats)[0][0]).toLowerCase() : 'Nothing yet'}</span></span><span class="end amt">${money(t.spent, cur)}</span></button>`
         + (next ? `<button class="row" data-tab="emis">${dot('EMI')}<span><b>Next EMI</b><span class="sm mut">${esc(next.name)}</span></span><span class="end"><span class="amt">${money(next.amt, cur)}</span><br><span class="sm mut">${fmt(next.due, {day: 'numeric', month: 'short'})}</span></span></button>` : ''))
@@ -338,7 +379,7 @@ function under(back) {
     const own = book.list.filter(p => p.cur === cur).map(p => ({time: p.time, html: p.kind === 'pay' ? txRow({...p, id: 'cash:' + p.id, type: 'CASH', party: p.name}, true) : `<button class="row" data-do="open" data-v="cash:${esc(p.id)}">${dot('tick', 'blue')}<span><b>You set your cash in hand</b><span class="sm mut">The wallet starts from this</span></span><span class="end"><span class="amt mut">${money(p.amt, cur)}</span><br><span class="sm mut">${days(p.time) === 0 ? 'Today' : fmt(p.time, {day: 'numeric', month: 'short'})}</span></span></button>`}));
     const rows = outs.concat(own).sort((a, b) => b.time - a.time).slice(0, 4);
     el.innerHTML = `<div class="two side"><button class="btn go" data-do="cashPay">I paid cash</button><button class="btn" data-do="cashCount">Edit cash in hand</button></div>` + (rows.length ? `<div style="height:12px"></div>` + card(rows.map(x => x.html).join('')) : '<p class="mut" style="margin:16px 20px 0">When you take out cash, your bank’s message puts it in this wallet. If you already carry some, tap “Edit cash in hand”.</p>');
-  } else el.innerHTML = `<div class="two side"><button class="btn" data-do="balance" data-v="${esc(c.key)}">${c.amt === null ? 'Type the balance' : 'Edit balance'}</button><button class="btn" data-do="bank" data-v="${esc(c.key)}">All payments</button></div>${c.a.off ? '<p class="mut" style="margin:12px 20px 0">Not counted in your total.</p>' : ''}<div style="height:12px"></div>` + (c.last.length ? card(c.last.slice(0, 3).map(e => txRow(e, true)).join('')) : box('<p class="mut">No payments found for this account.</p>'));
+  } else el.innerHTML = `<div class="two side"><button class="btn" data-do="balance" data-v="${esc(c.key)}">${c.amt === null ? 'Type the balance' : 'Edit balance'}</button><button class="btn" data-do="bank" data-v="${esc(c.key)}">All payments</button></div><div style="height:12px"></div>` + (c.last.length ? card(c.last.slice(0, 3).map(e => txRow(e, true)).join('')) : box('<p class="mut">No payments found for this account.</p>'));
   if (!state.canRead && c.key === 'all') el.innerHTML += '<div style="padding:0 16px"><button class="btn" data-do="paste">Add a bank message</button></div>';
 }
 
@@ -374,11 +415,13 @@ function render(keep) {
   const cs = currencies();
   if (!cur || !cs.includes(cur) && cur !== state.home) cur = state.chosen || cs.includes(state.home) || !cs.length ? state.home : cs[0];
   const main = $('#main'), y = main.scrollTop, start = !state.granted && !state.sample && !state.added;
-  const view = start && tab !== 'settings' ? 'welcome' : tab;
-  $('#nav').hidden = view === 'welcome' || view === 'settings';
+  const view = start && tab !== 'settings' ? 'welcome' : tab === 'banks' || needsSetup() && tab !== 'settings' ? 'banks' : tab;
+  if (view !== 'banks') draft = null;
+  else if (!draft) draft = {use: found().concat(plan.extra).reduce((o, b) => ({...o, [b]: uses(b)}), {}), split: {...plan.split}, extra: [...plan.extra]};
+  $('#nav').hidden = ['welcome', 'settings', 'banks'].includes(view);
   if (stage && stage.canvas.parentNode) stage.canvas.remove();
   main.innerHTML = !loaded && !start ? '<p class="bar" role="status">Reading your bank messages…</p><div class="bone" style="height:210px"></div><div class="bone" style="height:88px"></div><div class="bone" style="height:300px"></div>'
-    : view !== 'welcome' && view !== 'settings' && !data.entries.length ? bar(esc(state.name), view === 'home' ? curButton() : '') + `<div class="empty">${dot('inbox', 'blue')}<h2>No bank messages found</h2><p class="mut">${esc(state.name)} looked for messages about payments, salary and EMIs and found none it could read. If your bank does send them, please tell us what they look like.</p><button class="btn go" data-do="paste">Add a message</button><button class="btn txt" data-do="feedback" data-v="">Tell us</button></div>`
+    : view !== 'welcome' && view !== 'settings' && view !== 'banks' && !raw.entries.length ? bar(esc(state.name), view === 'home' ? curButton() : '') + `<div class="empty">${dot('inbox', 'blue')}<h2>No bank messages found</h2><p class="mut">${esc(state.name)} looked for messages about payments, salary and EMIs and found none it could read. If your bank does send them, please tell us what they look like.</p><button class="btn go" data-do="paste">Add a message</button><button class="btn txt" data-do="feedback" data-v="">Tell us</button></div>`
     : views[view]();
   if ($('#slot')) { show3d(); under(); }
   main.classList.toggle('new', drawn !== view + loaded);
@@ -418,24 +461,43 @@ const actions = {
   filter: v => { filter = v; shown = 100; render(); },
   cat: v => { only = null; from = tab; tab = 'activity'; filter = 'all'; query = ''; cat = v; shown = 100; render(); },
   uncat: () => { cat = ''; only = null; render(); },
-  up: () => { goTo(tab === 'analysis' ? 'spending' : from); },
+  up: () => { goTo(tab === 'analysis' ? 'spending' : tab === 'banks' ? 'settings' : from); },
   find: v => { from = tab; tab = 'activity'; cat = ''; only = null; filter = 'all'; query = v; shown = 100; render(); },
   bank: v => { from = tab; tab = 'activity'; cat = ''; query = ''; filter = 'all'; only = banks().find(a => a.key === v) || null; shown = 100; render(); },
   more: () => { shown += 100; render(true); },
   close,
   askRead: () => app.askRead(),
   appSettings: () => app.appSettings(),
-  sample: () => { app.setSample(!state.sample); tab = 'home'; month = 0; cur = ''; picked = 'all'; reload(); render(); },
-  useMine: () => { app.setSample(false); state = JSON.parse(app.state()); tab = 'home'; cur = ''; if (state.canRead && !state.granted) app.askRead(); reload(); render(); },
+  sample: () => { app.setSample(!state.sample); loaded = false; tab = 'home'; month = 0; cur = ''; picked = 'all'; reload(); render(); },
+  useMine: () => { app.setSample(false); loaded = false; state = JSON.parse(app.state()); tab = 'home'; cur = ''; if (state.canRead && !state.granted) app.askRead(); reload(); render(); },
   pick: v => { month = +v; render(true); },
   leave: () => { tab = 'home'; render(); },
-  accounts: () => sheet(`<h2>All banks</h2><div style="margin:8px -16px 0">${banks().map(a => `<button class="row" data-do="balance" data-v="${esc(a.key)}">${dot('Cash', 'blue')}<span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut">•••• ${esc(a.acct)}${a.off ? ', not in the total' : ''}</span></span><span class="end amt">${a.bal === null ? 'Not known' : money(a.bal, cur)}</span></button>`).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
+  accounts: () => sheet(`<h2>All banks</h2><div style="margin:8px -16px 0">${banks().map(a => `<button class="row" data-do="balance" data-v="${esc(a.key)}">${dot('Cash', 'blue')}<span><b>${esc(a.bank || 'Bank account')}</b><span class="sm mut">${a.acct ? '•••• ' + esc(a.acct) : ''}</span></span><span class="end amt">${a.bal === null ? 'Not known' : money(a.bal, cur)}</span></button>`).join('')}</div><button class="btn txt" data-do="close">Close</button>`),
   balance(key) {
     const a = banks().find(x => x.key === key); if (!a) return;
-    sheet(`<h2>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''}</h2><p class="mut" style="margin-top:8px">${a.bal === null ? 'This bank’s messages don’t say the balance. Type it once, and each new payment will change it.' : a.moved ? 'Worked out from the last known balance and the payments after it.' : a.own ? 'You typed this balance.' : 'This balance is from your bank’s message.'}</p><label>Balance now, in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${a.bal !== null && a.bal >= 0 && !state.hidden ? a.bal / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="balanceSave" data-v="${esc(key)}">Save</button><button class="btn" data-do="skip" data-v="${esc(key)}">${a.off ? 'Count it in my total' : 'Leave it out of my total'}</button><button class="btn txt" data-do="close">Cancel</button>`);
+    sheet(`<h2>${esc(a.bank)} ${a.acct ? '•••• ' + esc(a.acct) : ''}</h2><p class="mut" style="margin-top:8px">${a.bal === null ? 'This bank’s messages don’t say the balance. Type it once, and each new payment will change it.' : a.moved ? 'Worked out from the last known balance and the payments after it.' : a.own ? 'You typed this balance.' : 'This balance is from your bank’s message.'}</p><label>Balance now, in ${esc(cur)}<input id="k-amt" inputmode="decimal" autocomplete="off" value="${a.bal !== null && a.bal >= 0 && !state.hidden ? a.bal / 1000 : ''}"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="balanceSave" data-v="${esc(key)}">Save</button><button class="btn txt" data-do="close">Cancel</button>`);
   },
   balanceSave(key) { const amt = typed($('#k-amt').value); if (!(amt >= 0)) { $('#k-bad').textContent = 'Type an amount, such as 500.'; return; } plan.bal[key] = {amt, time: Date.now()}; savePlan(); close(); render(true); snack('Balance saved'); },
-  skip(key) { if (plan.skip[key]) delete plan.skip[key]; else plan.skip[key] = true; savePlan(); close(); render(true); snack(plan.skip[key] ? 'Left out of your total' : 'Counted in your total'); },
+  myBanks: () => { close(); tab = 'banks'; render(); },
+  useBank: b => { draft.use[b] = !draft.use[b]; render(true); },
+  splitBank: b => { draft.split[b] = !draft.split[b]; render(true); },
+  banksSave() {
+    // A bank that is left off here was seen and not chosen, so it isn't asked about again.
+    const use = {}; for (const b of bankRows()) use[b] = !!draft.use[b];
+    Object.assign(plan, {use, split: draft.split, extra: draft.extra.filter(b => draft.use[b]), ready: true});
+    draft = null; savePlan(); keepMine(); tab = 'home'; picked = 'all'; render();
+  },
+  addBank: b => { plan.use[b] = true; savePlan(); keepMine(); render(true); snack(b + ' added'); },
+  notMine: b => { plan.use[b] = false; savePlan(); keepMine(); render(true); },
+  otherBank: () => sheet(`<h2>Add a bank</h2><p class="mut" style="margin-top:8px">For a bank that sends no messages. You type its balance, and change it when you want.</p><label>Bank name<input id="k-name" autocomplete="off" maxlength="30"></label><label>Balance now, in ${esc(state.home)}<input id="k-amt" inputmode="decimal" autocomplete="off"></label><p class="bad" id="k-bad" role="alert"></p><button class="btn go" data-do="otherSave">Add</button><button class="btn txt" data-do="close">Cancel</button>`),
+  otherSave() {
+    const name = $('#k-name').value.trim().replace(/\|/g, ' '), amt = typed($('#k-amt').value), same = bankRows().find(b => b.toLowerCase() === name.toLowerCase());
+    if (!name || !same && !(amt >= 0)) { $('#k-bad').textContent = name ? 'Type an amount, such as 500.' : 'Type the bank’s name.'; return; }
+    if (!same) draft.extra.push(name);
+    draft.use[same || name] = true;
+    if (amt >= 0) { plan.bal[(same || name) + '||' + state.home] = {amt, time: Date.now()}; savePlan(); }
+    close(); render(true);
+  },
   loan(key) {
     const u = data.upcoming.find(x => x.key === key); if (!u) return;
     const left = toPay(u), at = left > 0 ? lastEmi(u) : monthNo(u.due), y = new Date(state.now).getFullYear(), years = Array.from({length: 31}, (_, i) => y + i), fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
@@ -531,13 +593,13 @@ document.addEventListener('input', ev => {
 
 /** Called by the app. */
 window.Page = {
-  data(json) { data = {accounts: [], ...json}; loaded = true; openBook(); openPlan(); render(true); },
+  data(json) { raw = {accounts: [], ...json}; loaded = true; openPlan(); keepMine(); openBook(); render(true); },
   changed() { reload(); render(true); },
   denied() { sheet(`<h2>Messages aren’t allowed yet</h2><p style="margin-top:8px">${esc(state.name)} can’t find your salary or EMIs without this. In the app’s settings, open Permissions, then SMS, and choose Allow.</p><p class="mut" style="margin-top:8px">If SMS is greyed out, tap the three dots at the top of that settings page and choose “Allow restricted settings” first.</p><button class="btn go" data-do="appSettings">Open settings</button><button class="btn txt" data-do="close">Not now</button>`); },
   added(n) { reload(); n ? snack('Payment added') : notice('No payment found', state.name + ' couldn’t read a payment in that text.'); },
   noScreenLock() { notice('Set a screen lock first', 'Your phone has no PIN, pattern or fingerprint. Add one in the phone’s settings, then turn this on.'); },
   /** True when the back button was used up inside the page. */
-  back() { if ($('#sheet').open) { close(); return true; } if (tab === 'activity' || tab === 'analysis') { actions.up(); return true; } if (tab !== 'home') { tab = 'home'; render(); return true; } return false; },
+  back() { if ($('#sheet').open) { close(); return true; } if (tab === 'activity' || tab === 'analysis' || tab === 'banks') { actions.up(); return true; } if (tab !== 'home') { tab = 'home'; render(); return true; } return false; },
 };
 render();
 app.load();

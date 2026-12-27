@@ -32,7 +32,7 @@ public final class Ledger {
     }
 
     public static final class Upcoming {
-        public String name, currency, account;
+        public String name, currency, account, bank;
         public long amount, lastPaid, due;
         public boolean emi;
         /** Names the loan in what the person tells about it. */
@@ -248,6 +248,7 @@ public final class Ledger {
                 u.amount = e.amount;
                 u.currency = e.currency;
                 u.account = e.account;
+                u.bank = e.bank;
                 if (e.party.equals(e.bank + " loan") || e.party.equals("Loan")) bankName = e.party; else u.name = e.party;
             }
             if (u.name == null) u.name = bankName;
@@ -292,7 +293,7 @@ public final class Ledger {
         for (Upcoming u : upcoming) {
             if (b.charAt(b.length() - 1) == '}') b.append(',');
             b.append("{\"name\":").append(q(u.name)).append(",\"cur\":").append(q(u.currency)).append(",\"amt\":").append(u.amount)
-             .append(",\"acct\":").append(q(u.account)).append(",\"due\":").append(u.due).append(",\"last\":").append(u.lastPaid)
+             .append(",\"acct\":").append(q(u.account)).append(",\"bank\":").append(q(u.bank)).append(",\"due\":").append(u.due).append(",\"last\":").append(u.lastPaid)
              .append(",\"emi\":").append(u.emi).append(",\"key\":").append(q(u.key)).append(",\"left\":").append(u.left).append(",\"status\":").append(q(u.status)).append('}');
         }
         b.append("],\"accounts\":[");

@@ -79,6 +79,10 @@ final class Store {
             return c.get(java.util.Calendar.YEAR) * 12 + c.get(java.util.Calendar.MONTH) > new org.json.JSONObject(plan()).getJSONObject("ends").getInt(loan);
         } catch (org.json.JSONException notSet) { return false; }
     }
+    /** True when the person said that this bank isn't theirs. */
+    boolean leavesOut(String bank) {
+        try { return !new org.json.JSONObject(plan()).getJSONObject("use").optBoolean(bank, true); } catch (org.json.JSONException notSet) { return false; }
+    }
     boolean firstTime(String notice) {
         if (settings.getBoolean("told:" + notice, false)) return false;
         settings.edit().putBoolean("told:" + notice, true).apply();

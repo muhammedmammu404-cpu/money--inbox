@@ -84,6 +84,6 @@ dialog{border:0;padding:12px 20px calc(20px + var(--sb));margin:auto auto 0;widt
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 16px 12px;padding:4px;border-radius:26px;background:var(--greybg)}.seg button{min-height:44px;text-align:center;font-weight:600;border-radius:22px;color:var(--mut)}.seg [aria-pressed=true]{background:var(--act);color:var(--onact)}
 .trio{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;padding:4px 8px}.trio button{padding:12px 6px;min-width:0;border-radius:16px}.trio.duo{grid-template-columns:1fr 1fr}.trio span,.trio b{display:block}.trio b{font-weight:600}
 .side{margin:0 16px}.side .btn{margin-top:0}.bad{color:var(--red);font-size:14px;min-height:20px;margin-top:8px}
-.lead{margin:-4px 20px 12px}.link{display:block;margin-top:4px;color:var(--act);font-weight:600}
+.yesno{display:flex;gap:24px}.lead{margin:-4px 20px 12px}.link{display:block;margin-top:4px;color:var(--act);font-weight:600}
 .warn{display:flex;gap:12px;margin:0 16px 12px;padding:16px;border-radius:20px;background:var(--redbg);color:var(--red)}.warn>svg{width:24px;flex:none}.warn b{display:block}.warn.info{background:var(--tint);color:var(--ink)}.warn.info>svg{color:var(--ontint)}.warn button{display:block;min-height:48px;color:var(--act);font-weight:600}
 .pad+.warn,.pad+.trio{margin-top:12px}

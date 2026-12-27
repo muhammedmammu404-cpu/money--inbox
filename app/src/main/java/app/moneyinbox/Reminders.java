@@ -58,7 +58,7 @@ public final class Reminders extends BroadcastReceiver {
         midnight.set(Calendar.MILLISECOND, 0);
         for (Ledger.Upcoming u : store.ledger().upcoming) {
             long left = Math.round((u.due - midnight.getTimeInMillis()) / (double) DAY);
-            if (store.loanEnded(u.key, u.due)) continue;
+            if (store.loanEnded(u.key, u.due) || store.leavesOut(u.bank)) continue;
             boolean overdue = u.status.equals("overdue");
             if (!overdue && (left < 0 || left > 3)) continue;
             String stage = overdue ? "overdue" : left == 0 ? "today" : "soon";
